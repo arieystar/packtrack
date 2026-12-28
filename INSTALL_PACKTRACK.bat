@@ -44,18 +44,26 @@ echo.
 echo [1/4] Mengecek Node.js ^& FFmpeg...
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [INFO] Node.js belum terinstall. Menginstall Node.js LTS via winget...
+  echo [INFO] Node.js belum terinstall. Mencoba install otomatis...
   where winget >nul 2>nul
-  if errorlevel 1 (
-    echo [ERROR] winget tidak tersedia. Install Node.js v22 LTS manual dari https://nodejs.org
-    pause
-    goto MENU
+  if not errorlevel 1 (
+    winget install OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements >nul 2>nul
+    call :refresh_path
   )
-  winget install OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
-  call :refresh_path
   where node >nul 2>nul
   if errorlevel 1 (
-    echo [ERROR] Node.js gagal terdeteksi. Install manual dari nodejs.org lalu ulangi.
+    echo [INFO] winget tidak tersedia/gagal. Mengunduh installer resmi Node.js v22 LTS...
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $v = ((Invoke-RestMethod 'https://nodejs.org/dist/index.json') | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1).version; if (-not $v) { $v = 'v22.14.0' }; $url = \"https://nodejs.org/dist/$v/node-$v-x64.msi\"; Write-Host \"Mengunduh $url ...\"; Invoke-WebRequest -Uri $url -OutFile \"$env:TEMP\node-lts.msi\" -UseBasicParsing"
+    if exist "%TEMP%\node-lts.msi" (
+      echo [INFO] Menginstall Node.js v22 LTS...
+      msiexec /i "%TEMP%\node-lts.msi" /passive /norestart
+      del /f /q "%TEMP%\node-lts.msi" >nul 2>nul
+      call :refresh_path
+    )
+  )
+  where node >nul 2>nul
+  if errorlevel 1 (
+    echo [ERROR] Node.js gagal terinstall otomatis. Install manual dari https://nodejs.org lalu ulangi.
     pause
     goto MENU
   )
@@ -64,18 +72,21 @@ for /f "tokens=*" %%v in ('node -v') do echo [OK] Node.js: %%v
 
 where ffmpeg >nul 2>nul
 if errorlevel 1 (
-  echo [INFO] FFmpeg belum terinstall. Menginstall FFmpeg via winget...
+  echo [INFO] FFmpeg belum terinstall. Mencoba install otomatis...
   where winget >nul 2>nul
-  if errorlevel 1 (
-    echo [ERROR] winget tidak tersedia. Download FFmpeg dari gyan.dev lalu tambah C:\ffmpeg\bin ke PATH.
-    pause
-    goto MENU
+  if not errorlevel 1 (
+    winget install Gyan.FFmpeg --source winget --accept-package-agreements --accept-source-agreements >nul 2>nul
+    call :refresh_path
   )
-  winget install Gyan.FFmpeg --accept-package-agreements --accept-source-agreements
-  call :refresh_path
   where ffmpeg >nul 2>nul
   if errorlevel 1 (
-    echo [ERROR] FFmpeg belum terdeteksi di PATH. Restart PC atau cek Environment Variables.
+    echo [INFO] Mengunduh FFmpeg langsung ke C:\ffmpeg\bin...
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $zip = \"$env:TEMP\ffmpeg.zip\"; $ext = \"$env:TEMP\ffmpeg_ext\"; if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }; Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile $zip -UseBasicParsing; Expand-Archive -Path $zip -DestinationPath $ext -Force; New-Item -ItemType Directory -Path 'C:\ffmpeg\bin' -Force | Out-Null; $bin = (Get-ChildItem -Path $ext -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).DirectoryName; Copy-Item \"$bin\*.exe\" 'C:\ffmpeg\bin\' -Force; Remove-Item $zip,$ext -Recurse -Force; $mp = [Environment]::GetEnvironmentVariable('Path','Machine'); if ($mp -notlike '*C:\ffmpeg\bin*') { [Environment]::SetEnvironmentVariable('Path', $mp.TrimEnd(';') + ';C:\ffmpeg\bin', 'Machine') }"
+    call :refresh_path
+  )
+  where ffmpeg >nul 2>nul
+  if errorlevel 1 (
+    echo [ERROR] FFmpeg gagal terdeteksi di PATH. Restart PC atau tambah manual C:\ffmpeg\bin ke PATH.
     pause
     goto MENU
   )
