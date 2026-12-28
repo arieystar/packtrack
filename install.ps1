@@ -23,6 +23,16 @@ if (-not $DriveRoot -or -not (Test-Path $DriveRoot)) {
 }
 
 $IsUpdate = (Test-Path (Join-Path $InstallDir 'package.json')) -and (Test-Path (Join-Path $InstallDir 'node_modules'))
+if (-not $IsUpdate -and (Test-Path $InstallDir)) {
+  $hasOther = (Get-ChildItem -Path $InstallDir -Force -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0
+  if ($hasOther -and -not (Test-Path (Join-Path $InstallDir 'server.js'))) {
+    Write-Host "[PERHATIAN] Folder '$InstallDir' sudah berisi file lain." -ForegroundColor Yellow
+    $sub = Join-Path $InstallDir 'packtrack'
+    $ans = Read-Host "Install ke subfolder '$sub' agar terpisah aman? [Tekan ENTER = Ya / ketik N = tetap di $InstallDir]"
+    if ($ans -ine 'N') { $InstallDir = $sub }
+    $IsUpdate = (Test-Path (Join-Path $InstallDir 'package.json')) -and (Test-Path (Join-Path $InstallDir 'node_modules'))
+  }
+}
 if ($IsUpdate) {
   Write-Host "[MODE UPDATE] Terdeteksi instalasi lama di: $InstallDir" -ForegroundColor Yellow
   Write-Host 'Config, database resi, dan rekaman video Anda TIDAK akan ditimpa.' -ForegroundColor Green

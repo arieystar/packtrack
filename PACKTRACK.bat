@@ -346,8 +346,9 @@ goto MAIN_MENU
 
 :U_OPT5
 echo.
-echo PERINGATAN KERAS: Seluruh folder aplikasi "%APP_DIR%" termasuk installer
-echo dan semua video di "%REC_DIR%" akan DIHAPUS PERMANEN!
+echo PERINGATAN KERAS: Seluruh file/folder PackTrack di "%APP_DIR%"
+echo dan video di "%REC_DIR%" akan DIHAPUS PERMANEN!
+echo (File lain di luar PackTrack tidak akan disentuh.)
 set /p YAKIN5=Ketik HAPUS lalu ENTER untuk melanjutkan: 
 if /i not "%YAKIN5%"=="HAPUS" goto UNINSTALL_MENU
 call :STOP_SERVICES
@@ -357,11 +358,17 @@ if /i "%DEL_PM2_5%"=="Y" (
 )
 if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
 if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
+for %%D in (node_modules data logs records exports cctv_records config public mediamtx .git) do (
+  if exist "%%D" rmdir /s /q "%%D"
+)
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
+  if exist "%%F" del /f /q "%%F"
+)
 echo.
-echo Menghapus folder aplikasi "%APP_DIR%"...
+echo Menghapus file installer PackTrack...
 echo Jendela ini akan menutup otomatis setelah penghapusan selesai.
 cd /d "%TEMP%"
-start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q "%APP_DIR%""
+start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & del /f /q "%APP_DIR%\PACKTRACK.bat" 2>nul & rmdir "%APP_DIR%" 2>nul"
 exit /b 0
 
 :detect_ip
