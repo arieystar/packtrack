@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title PackTrack VMS v10 — Uninstaller & Reset
+title PackTrack VMS v10 - Uninstaller & Reset
 
 :: Minta izin Administrator otomatis
 net session >nul 2>&1
@@ -20,6 +20,8 @@ if exist "config\settings.json" (
   for /f "tokens=*" %%R in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.record_root) { $j.record_root } } catch {}"') do set "REC_DIR=%%R"
   for /f "tokens=*" %%E in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.export_dir) { $j.export_dir } } catch {}"') do set "EXP_DIR=%%E"
 )
+set "REC_DIR=%REC_DIR:/=\%"
+set "EXP_DIR=%EXP_DIR:/=\%"
 
 :MENU
 cls

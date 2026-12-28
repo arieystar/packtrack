@@ -3,6 +3,8 @@
 cctv_records/
 exports/
 records/
+PackTrack-v10-Release/
+PackTrack-v10-Release.zip
 
 # Dependensi & runtime data
 node_modules/

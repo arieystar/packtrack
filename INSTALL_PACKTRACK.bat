@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title PackTrack VMS v10 — Installer & Kontrol Layanan
+title PackTrack VMS v10 - Installer & Kontrol Layanan
 
 :: Minta izin Administrator otomatis jika belum Admin
 net session >nul 2>&1
