@@ -95,6 +95,12 @@ echo [OK] FFmpeg terdeteksi.
 
 echo.
 echo [2/4] Menyiapkan folder kerja ^& paket npm...
+if not exist package.json (
+  echo [ERROR] File aplikasi ^(package.json / server.js^) tidak ditemukan di "%CD%"!
+  echo Jika sebelumnya Anda memilih Hapus Total, silakan ekstrak ulang PackTrack-v10-Release.zip.
+  pause
+  goto MENU
+)
 if not exist config mkdir config
 if not exist public mkdir public
 if not exist data mkdir data
