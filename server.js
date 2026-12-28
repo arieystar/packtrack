@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS = {
   min_resi_length: 5,
   repack_keyword: "REPACK",
   export_retention_days: 30,
-  admin_pin: ""
+  admin_pin: "123456"
 };
 
 fs.mkdirSync(CONFIG_DIR, { recursive: true });
@@ -130,7 +130,7 @@ function createStore(dataDir) {
     let state = { nextId: 1, rows: [] };
     try {
       if (fs.existsSync(jsonPath)) state = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-    } catch {}
+    } catch { }
     const save = () => fs.writeFileSync(jsonPath, JSON.stringify(state, null, 2), 'utf8');
     return {
       engine: 'json-local',
@@ -314,7 +314,7 @@ function listAvailableDrives() {
         const freeGb = Number(((st.bavail * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
         const usedPct = st.blocks ? Number(((1 - st.bavail / st.blocks) * 100).toFixed(1)) : 0;
         if (totalGb > 0) drives.push({ mount: letter + ':/', label: letter + ':\\', totalGb, freeGb, usedPct });
-      } catch {}
+      } catch { }
     }
   } else {
     const candidates = ['/'];
@@ -325,7 +325,7 @@ function listAvailableDrives() {
             if (entry.isDirectory()) candidates.push(path.join(base, entry.name));
           }
         }
-      } catch {}
+      } catch { }
     }
     for (const mp of candidates) {
       try {
@@ -334,7 +334,7 @@ function listAvailableDrives() {
         const freeGb = Number(((st.bavail * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
         const usedPct = st.blocks ? Number(((1 - st.bavail / st.blocks) * 100).toFixed(1)) : 0;
         if (totalGb > 0) drives.push({ mount: mp, label: mp, totalGb, freeGb, usedPct });
-      } catch {}
+      } catch { }
     }
   }
   return drives;
@@ -342,7 +342,7 @@ function listAvailableDrives() {
 
 const initPaths = getRuntimePaths();
 const PORT = Number(process.env.PORT || initPaths.cfg.port || 3000);
-try { fs.mkdirSync(initPaths.exportDir, { recursive: true }); } catch {}
+try { fs.mkdirSync(initPaths.exportDir, { recursive: true }); } catch { }
 
 function loadCameras() {
   try {
@@ -423,7 +423,7 @@ function getCameraHealth(camId, recordRoot) {
     try {
       const m = fs.statSync(path.join(dir, f)).mtimeMs;
       if (m > newest) newest = m;
-    } catch {}
+    } catch { }
   }
   if (!newest) return { status: 'EMPTY', lastFileMs: null };
   const ageSec = (Date.now() - newest) / 1000;
@@ -567,7 +567,7 @@ app.get('/api/status', (req, res) => {
       freeGb: Number((free / 1024 / 1024 / 1024).toFixed(1)),
       totalGb: Number((total / 1024 / 1024 / 1024).toFixed(1))
     };
-  } catch {}
+  } catch { }
 
   const recState = evaluateRecordingState(cfg, new Date());
   const allCams = loadCameras();
@@ -779,7 +779,7 @@ app.post('/api/storage/test', requireAdmin, (req, res) => {
       totalGb = Number(((st.blocks * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
       freeGb = Number(((st.bavail * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
       usedPct = Number(((1 - st.bavail / st.blocks) * 100).toFixed(1));
-    } catch {}
+    } catch { }
     res.json({ ok: true, resolved, freeGb, totalGb, usedPct });
   } catch (err) {
     res.status(400).json({ ok: false, error: 'Gagal membuat/menulis folder: ' + err.message });
@@ -1004,7 +1004,7 @@ app.post('/api/scan', (req, res) => {
         if (existing.export_file) {
           const { exportDir } = getRuntimePaths();
           const oldExp = path.join(exportDir, path.basename(existing.export_file));
-          try { if (fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch {}
+          try { if (fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch { }
         }
         store.repackUpdateScan(existing.id, {
           cam_id: cam.id,
@@ -1132,7 +1132,7 @@ app.delete('/api/scans/:id', requireAdmin, (req, res) => {
   if (row.export_file) {
     const { exportDir } = getRuntimePaths();
     const expPath = path.join(exportDir, path.basename(row.export_file));
-    try { if (fs.existsSync(expPath)) fs.unlinkSync(expPath); } catch {}
+    try { if (fs.existsSync(expPath)) fs.unlinkSync(expPath); } catch { }
   }
   store.deleteScan(id);
   res.json({ ok: true, id });
@@ -1293,7 +1293,7 @@ app.post('/api/export', requireAdmin, (req, res) => {
   ff.stderr.on('data', d => { errLog += d.toString(); });
   ff.on('close', code => {
     activeExports.delete(outPath);
-    if (listPath) { try { fs.unlinkSync(listPath); } catch {} }
+    if (listPath) { try { fs.unlinkSync(listPath); } catch { } }
     if (code !== 0) {
       return res.status(500).json({ ok: false, error: 'Gagal export FFmpeg', detail: errLog.slice(-600) });
     }

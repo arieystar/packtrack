@@ -1,86 +1,518 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PackTrack Admin v10 — Cari Resi, Pos, Storage &amp; Kamera</title>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; background: #f3f4f6; color: #181d25; font-size: 13px; }
-    .top { background: #111827; color: #fff; padding: 9px 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .top h1 { margin: 0; font-size: 15px; }
-    .pill { font-size: 11.5px; background: #1f2937; border: 1px solid #374151; padding: 3px 8px; border-radius: 3px; font-family: Consolas, monospace; }
-    .tabs { background: #fff; border-bottom: 1px solid #d0d5dd; padding: 0 16px; display: flex; gap: 4px; flex-wrap: wrap; }
-    .tab-btn { border: none; border-bottom: 3px solid transparent; background: transparent; padding: 9px 13px; font-weight: 600; font-size: 12.8px; color: #4b5563; cursor: pointer; border-radius: 0; }
-    .tab-btn.active { color: #1d4ed8; border-bottom-color: #1d4ed8; }
-    .pane { display: none; padding: 12px 16px 28px; }
-    .pane.active { display: block; }
-    .wrap { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    .card { background: #fff; border: 1px solid #d0d5dd; border-radius: 5px; overflow: hidden; margin-bottom: 12px; }
-    .ch { background: #f9fafb; border-bottom: 1px solid #e5e7eb; padding: 8px 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .cb { padding: 12px; }
-    input, select, textarea, button { font-family: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid #d0d5dd; border-radius: 4px; }
-    button { background: #fff; cursor: pointer; }
-    button:hover { background: #f9fafb; }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    button.pri { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
-    button.pri:hover { background: #1e40af; }
-    button.ok { background: #15803d; color: #fff; border-color: #15803d; }
-    button.del { color: #b91c1c; border-color: #fca5a5; }
-    button.del:hover { background: #fef2f2; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { padding: 7px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
-    th { background: #f9fafb; position: sticky; top: 0; }
-    tr.sel { background: #eff6ff; }
-    tbody tr:hover { background: #f9fafb; cursor: pointer; }
-    .cams { display: flex; flex-wrap: wrap; gap: 5px; }
-    .cam-chip { font-size: 11px; padding: 2px 6px; border-radius: 3px; font-family: Consolas, monospace; border: 1px solid #d1d5db; }
-    .rec { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
-    .std { background: #fffbeb; color: #92400e; border-color: #fde68a; }
-    .bad { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
-    .off { background: #f3f4f6; color: #6b7280; border-color: #d1d5db; }
-    .pill.on { background: #14532d; border-color: #22c55e; color: #dcfce7; }
-    .pill.std { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
-    .pill.stop { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
-    .ver-badge { display: inline-block; font-size: 10.5px; font-weight: 700; font-family: Consolas, monospace; padding: 2px 6px; border-radius: 3px; background: #1d4ed8; color: #fff; vertical-align: middle; margin-left: 6px; letter-spacing: 0.3px; }
-    .ver-badge.warn { background: #b91c1c; }
-    .src-tag { display: inline-block; font-size: 10px; font-weight: 600; font-family: Consolas, monospace; padding: 1px 5px; border-radius: 3px; background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; margin-left: 4px; }
-    .rec-banner { padding: 10px 12px; border-radius: 5px; border: 1px solid #d0d5dd; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .rec-banner.on { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
-    .rec-banner.std { background: #fffbeb; border-color: #fde68a; color: #78350f; }
-    .rec-banner.stop { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
-    .day-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-    .day-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid #d0d5dd; border-radius: 4px; background: #f9fafb; cursor: pointer; font-size: 12px; user-select: none; }
-    .day-chip input { margin: 0; padding: 0; }
-    button.btn-stop { background: #b91c1c; color: #fff; border-color: #b91c1c; }
-    button.btn-stop:hover { background: #991b1b; }
-    .st { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 3px; border: 1px solid transparent; }
-    .st-packed { background: #f3f4f6; color: #374151; border-color: #d1d5db; }
-    .st-komplain { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
-    .st-banding_proses { background: #fffbeb; color: #92400e; border-color: #fde68a; }
-    .st-menang { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
-    .st-kalah { background: #fce7f3; color: #9d174d; border-color: #fbcfe8; }
-    .drive-card { border: 1px solid #d0d5dd; border-radius: 5px; padding: 10px; background: #f9fafb; }
-    .drive-card.active { border-color: #1d4ed8; background: #eff6ff; }
-    .bar { height: 7px; background: #e5e7eb; border-radius: 3px; overflow: hidden; margin: 6px 0; }
-    .bar-fill { height: 100%; background: #2563eb; }
-    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
-    .field label { font-size: 11.5px; font-weight: 600; color: #374151; }
-    .msg { padding: 8px 10px; border-radius: 4px; font-size: 12.5px; margin-top: 8px; display: none; }
-    .msg.ok { display: block; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
-    .msg.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: none; align-items: center; justify-content: center; z-index: 999; padding: 14px; }
-    .modal-bg.open { display: flex; }
-    .modal-card { background: #fff; border: 1px solid #d0d5dd; border-radius: 6px; width: 100%; max-width: 560px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
-    .folder-list { border: 1px solid #e5e7eb; border-radius: 4px; max-height: 260px; overflow-y: auto; background: #fff; }
-    .folder-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #f3f4f6; cursor: pointer; font-size: 12.5px; }
-    .folder-row:last-child { border-bottom: none; }
-    .folder-row:hover { background: #eff6ff; }
-    @media (max-width: 900px) { .wrap, .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      margin: 0;
+      background: #f3f4f6;
+      color: #181d25;
+      font-size: 13px;
+    }
+
+    .top {
+      background: #111827;
+      color: #fff;
+      padding: 9px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .top h1 {
+      margin: 0;
+      font-size: 15px;
+    }
+
+    .pill {
+      font-size: 11.5px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      padding: 3px 8px;
+      border-radius: 3px;
+      font-family: Consolas, monospace;
+    }
+
+    .tabs {
+      background: #fff;
+      border-bottom: 1px solid #d0d5dd;
+      padding: 0 16px;
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      border: none;
+      border-bottom: 3px solid transparent;
+      background: transparent;
+      padding: 9px 13px;
+      font-weight: 600;
+      font-size: 12.8px;
+      color: #4b5563;
+      cursor: pointer;
+      border-radius: 0;
+    }
+
+    .tab-btn.active {
+      color: #1d4ed8;
+      border-bottom-color: #1d4ed8;
+    }
+
+    .pane {
+      display: none;
+      padding: 12px 16px 28px;
+    }
+
+    .pane.active {
+      display: block;
+    }
+
+    .wrap {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid #d0d5dd;
+      border-radius: 5px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .ch {
+      background: #f9fafb;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 8px 12px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cb {
+      padding: 12px;
+    }
+
+    input,
+    select,
+    textarea,
+    button {
+      font-family: inherit;
+      font-size: 12.5px;
+      padding: 5px 8px;
+      border: 1px solid #d0d5dd;
+      border-radius: 4px;
+    }
+
+    button {
+      background: #fff;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #f9fafb;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    button.pri {
+      background: #1d4ed8;
+      color: #fff;
+      border-color: #1d4ed8;
+    }
+
+    button.pri:hover {
+      background: #1e40af;
+    }
+
+    button.ok {
+      background: #15803d;
+      color: #fff;
+      border-color: #15803d;
+    }
+
+    button.del {
+      color: #b91c1c;
+      border-color: #fca5a5;
+    }
+
+    button.del:hover {
+      background: #fef2f2;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th,
+    td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: left;
+    }
+
+    th {
+      background: #f9fafb;
+      position: sticky;
+      top: 0;
+    }
+
+    tr.sel {
+      background: #eff6ff;
+    }
+
+    tbody tr:hover {
+      background: #f9fafb;
+      cursor: pointer;
+    }
+
+    .cams {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .cam-chip {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-family: Consolas, monospace;
+      border: 1px solid #d1d5db;
+    }
+
+    .rec {
+      background: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
+    }
+
+    .std {
+      background: #fffbeb;
+      color: #92400e;
+      border-color: #fde68a;
+    }
+
+    .bad {
+      background: #fef2f2;
+      color: #991b1b;
+      border-color: #fecaca;
+    }
+
+    .off {
+      background: #f3f4f6;
+      color: #6b7280;
+      border-color: #d1d5db;
+    }
+
+    .pill.on {
+      background: #14532d;
+      border-color: #22c55e;
+      color: #dcfce7;
+    }
+
+    .pill.std {
+      background: #78350f;
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
+
+    .pill.stop {
+      background: #7f1d1d;
+      border-color: #ef4444;
+      color: #fee2e2;
+    }
+
+    .ver-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: Consolas, monospace;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: #1d4ed8;
+      color: #fff;
+      vertical-align: middle;
+      margin-left: 6px;
+      letter-spacing: 0.3px;
+    }
+
+    .ver-badge.warn {
+      background: #b91c1c;
+    }
+
+    .src-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 600;
+      font-family: Consolas, monospace;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #7dd3fc;
+      margin-left: 4px;
+    }
+
+    .rec-banner {
+      padding: 10px 12px;
+      border-radius: 5px;
+      border: 1px solid #d0d5dd;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .rec-banner.on {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #14532d;
+    }
+
+    .rec-banner.std {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #78350f;
+    }
+
+    .rec-banner.stop {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #7f1d1d;
+    }
+
+    .day-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .day-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border: 1px solid #d0d5dd;
+      border-radius: 4px;
+      background: #f9fafb;
+      cursor: pointer;
+      font-size: 12px;
+      user-select: none;
+    }
+
+    .day-chip input {
+      margin: 0;
+      padding: 0;
+    }
+
+    button.btn-stop {
+      background: #b91c1c;
+      color: #fff;
+      border-color: #b91c1c;
+    }
+
+    button.btn-stop:hover {
+      background: #991b1b;
+    }
+
+    .st {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 3px;
+      border: 1px solid transparent;
+    }
+
+    .st-packed {
+      background: #f3f4f6;
+      color: #374151;
+      border-color: #d1d5db;
+    }
+
+    .st-komplain {
+      background: #fef2f2;
+      color: #991b1b;
+      border-color: #fecaca;
+    }
+
+    .st-banding_proses {
+      background: #fffbeb;
+      color: #92400e;
+      border-color: #fde68a;
+    }
+
+    .st-menang {
+      background: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
+    }
+
+    .st-kalah {
+      background: #fce7f3;
+      color: #9d174d;
+      border-color: #fbcfe8;
+    }
+
+    .drive-card {
+      border: 1px solid #d0d5dd;
+      border-radius: 5px;
+      padding: 10px;
+      background: #f9fafb;
+    }
+
+    .drive-card.active {
+      border-color: #1d4ed8;
+      background: #eff6ff;
+    }
+
+    .bar {
+      height: 7px;
+      background: #e5e7eb;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 6px 0;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: #2563eb;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .msg {
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      margin-top: 8px;
+      display: none;
+    }
+
+    .msg.ok {
+      display: block;
+      background: #f0fdf4;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+    }
+
+    .msg.err {
+      display: block;
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 14px;
+    }
+
+    .modal-bg.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: #fff;
+      border: 1px solid #d0d5dd;
+      border-radius: 6px;
+      width: 100%;
+      max-width: 560px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .folder-list {
+      border: 1px solid #e5e7eb;
+      border-radius: 4px;
+      max-height: 260px;
+      overflow-y: auto;
+      background: #fff;
+    }
+
+    .folder-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid #f3f4f6;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+
+    .folder-row:last-child {
+      border-bottom: none;
+    }
+
+    .folder-row:hover {
+      background: #eff6ff;
+    }
+
+    @media (max-width: 900px) {
+
+      .wrap,
+      .grid-2,
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
 </head>
+
 <body>
   <div class="top">
     <h1>PackTrack Admin Lokal <span class="ver-badge" id="verBadge" title="Versi UI">v10</span></h1>
@@ -89,10 +521,13 @@
     <span class="pill" id="scanTotal">Scan: --</span>
     <span class="pill" id="srvTime">--</span>
     <span style="margin-left:auto; display:flex; gap:10px; align-items:center;">
-      <a href="/display.html" target="_blank" style="color:#fde68a; font-size:12px; font-weight:600;">Buka Layar TV (/display.html)</a>
+      <a href="/display.html" target="_blank" style="color:#fde68a; font-size:12px; font-weight:600;">Buka Layar TV
+        (/display.html)</a>
       <a href="/scanner.html" target="_blank" style="color:#93c5fd; font-size:12px;">Scanner Meja</a>
       <a href="#" onclick="downloadCsvWithPin(event)" style="color:#86efac; font-size:12px;">Download CSV</a>
-      <button id="btnLockAdmin" onclick="lockAdminSession()" style="display:none; font-size:11.5px; padding:3px 8px; background:#374151; color:#fff; border-color:#4b5563;">Kunci Admin</button>
+      <button id="btnLockAdmin" onclick="lockAdminSession()"
+        style="display:none; font-size:11.5px; padding:3px 8px; background:#374151; color:#fff; border-color:#4b5563;">Kunci
+        Admin</button>
     </span>
   </div>
 
@@ -109,9 +544,12 @@
         <strong>Status Kamera:</strong>
         <div class="cams" id="camHealth"></div>
         <div style="margin-left:auto; display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-          <button class="ok" style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('on')" title="Paksa mulai rekaman sekarang">Start</button>
-          <button class="btn-stop" style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('off')" title="Hentikan rekaman manual">Stop</button>
-          <button style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('auto')" title="Kembalikan ke jadwal operasional otomatis">Otomatis</button>
+          <button class="ok" style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('on')"
+            title="Paksa mulai rekaman sekarang">Start</button>
+          <button class="btn-stop" style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('off')"
+            title="Hentikan rekaman manual">Stop</button>
+          <button style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('auto')"
+            title="Kembalikan ke jadwal operasional otomatis">Otomatis</button>
           <button onclick="loadStatus(); loadScans();" style="font-size:11.5px; padding:4px 8px;">Refresh</button>
         </div>
       </div>
@@ -121,7 +559,8 @@
         <div class="ch">
           <span>Daftar Resi Tersimpan</span>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()" onkeydown="if(event.key==='Enter') loadScans()">
+            <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
+              onkeydown="if(event.key==='Enter') loadScans()">
             <select id="fStatus" onchange="loadScans()">
               <option value="">Semua Status</option>
               <option value="packed">Packed</option>
@@ -134,7 +573,14 @@
         </div>
         <div style="max-height:540px; overflow-y:auto;">
           <table>
-            <thead><tr><th>Waktu Scan</th><th>No Resi</th><th>Cam / Meja</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Waktu Scan</th>
+                <th>No Resi</th>
+                <th>Cam / Meja</th>
+                <th>Status</th>
+              </tr>
+            </thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
@@ -152,7 +598,8 @@
     <div class="card">
       <div class="ch">
         <span>Kontrol Rekaman (Start / Stop) &amp; Jadwal Jam Operasional</span>
-        <span style="font-size:11.5px; font-weight:400; color:#525d6d;">Otomatis diterapkan ke recorder.js dalam ±5 detik</span>
+        <span style="font-size:11.5px; font-weight:400; color:#525d6d;">Otomatis diterapkan ke recorder.js dalam ±5
+          detik</span>
       </div>
       <div class="cb">
         <div id="recBanner" class="rec-banner on">
@@ -161,14 +608,18 @@
             <span id="recBannerSub" style="font-size:12px;">--</span>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button id="btnRecOn" class="ok" onclick="setRecordingMode('on')">&#9654; Start Rekaman (Paksa Jalan)</button>
-            <button id="btnRecOff" class="btn-stop" onclick="setRecordingMode('off')">&#9632; Stop / Pause Rekaman</button>
-            <button id="btnRecAuto" class="pri" onclick="setRecordingMode('auto')">&#8635; Otomatis (Ikuti Jadwal)</button>
+            <button id="btnRecOn" class="ok" onclick="setRecordingMode('on')">&#9654; Start Rekaman (Paksa
+              Jalan)</button>
+            <button id="btnRecOff" class="btn-stop" onclick="setRecordingMode('off')">&#9632; Stop / Pause
+              Rekaman</button>
+            <button id="btnRecAuto" class="pri" onclick="setRecordingMode('auto')">&#8635; Otomatis (Ikuti
+              Jadwal)</button>
           </div>
         </div>
 
         <div style="border:1px solid #e5e7eb; border-radius:5px; padding:10px 12px; background:#f9fafb;">
-          <label style="display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; margin-bottom:10px;">
+          <label
+            style="display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; margin-bottom:10px;">
             <input type="checkbox" id="setSchedEn" onchange="toggleSchedInputs()">
             <span>Aktifkan Jadwal Jam Operasional Otomatis (hemat HDD di luar jam kerja &amp; hari libur)</span>
           </label>
@@ -196,7 +647,9 @@
           </div>
           <div style="margin-top:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <button class="pri" onclick="saveStorageSettings('schedMsg')">Simpan Jadwal Operasional</button>
-            <span style="font-size:11.5px; color:#525d6d;">Tip: Mendukung shift malam (mis. 22:00 s/d 06:00). Saat lembur di luar jadwal, klik <strong>Start Rekaman (Paksa Jalan)</strong>, lalu kembalikan ke <strong>Otomatis</strong> saat pulang.</span>
+            <span style="font-size:11.5px; color:#525d6d;">Tip: Mendukung shift malam (mis. 22:00 s/d 06:00). Saat
+              lembur di luar jadwal, klik <strong>Start Rekaman (Paksa Jalan)</strong>, lalu kembalikan ke
+              <strong>Otomatis</strong> saat pulang.</span>
           </div>
         </div>
         <div id="schedMsg" class="msg"></div>
@@ -206,12 +659,14 @@
     <div class="card">
       <div class="ch">
         <span>Pengaturan Anti-Duplikat Resi, Mode Re-Pack &amp; Layar TV Display</span>
-        <a href="/display.html" target="_blank" style="font-size:12px; color:#1d4ed8; font-weight:600;">Buka Layar TV (/display.html) &rarr;</a>
+        <a href="/display.html" target="_blank" style="font-size:12px; color:#1d4ed8; font-weight:600;">Buka Layar TV
+          (/display.html) &rarr;</a>
       </div>
       <div class="cb">
         <label style="display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; margin-bottom:10px;">
           <input type="checkbox" id="setDupCheck" checked>
-          <span>Aktifkan Anti-Duplikat (Tolak otomatis &amp; bunyikan peringatan di Layar TV / Scanner jika resi sudah pernah di-scan)</span>
+          <span>Aktifkan Anti-Duplikat (Tolak otomatis &amp; bunyikan peringatan di Layar TV / Scanner jika resi sudah
+            pernah di-scan)</span>
         </label>
         <div class="grid-3">
           <div class="field" style="margin-bottom:0;">
@@ -224,12 +679,15 @@
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Barcode Pemicu Mode Re-Pack</label>
-            <input id="setRepackKw" type="text" value="REPACK" style="font-family:Consolas,monospace; text-transform:uppercase;">
+            <input id="setRepackKw" type="text" value="REPACK"
+              style="font-family:Consolas,monospace; text-transform:uppercase;">
           </div>
         </div>
         <div style="margin-top:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button class="pri" onclick="saveStorageSettings('dupMsg')">Simpan Pengaturan Anti-Duplikat</button>
-          <span style="font-size:11.5px; color:#525d6d;">Jika paket sengaja dibongkar ulang: scan stiker barcode <strong>REPACK</strong> lalu scan resinya dalam 30 detik (video diperbarui ke rekaman terbaru, jejak lama tersimpan di catatan).</span>
+          <span style="font-size:11.5px; color:#525d6d;">Jika paket sengaja dibongkar ulang: scan stiker barcode
+            <strong>REPACK</strong> lalu scan resinya dalam 30 detik (video diperbarui ke rekaman terbaru, jejak lama
+            tersimpan di catatan).</span>
         </div>
         <div id="dupMsg" class="msg"></div>
       </div>
@@ -252,7 +710,8 @@
           <div class="field">
             <label>Folder Rekaman CCTV (bebas di drive mana saja)</label>
             <div style="display:flex; gap:6px;">
-              <input id="setRecRoot" type="text" style="flex:1; font-family:Consolas,monospace;" placeholder="Contoh: E:/cctv_records">
+              <input id="setRecRoot" type="text" style="flex:1; font-family:Consolas,monospace;"
+                placeholder="Contoh: E:/cctv_records">
               <button class="pri" onclick="openFolderPicker('setRecRoot')">Pilih Folder...</button>
               <button onclick="testStoragePath('setRecRoot')">Tes</button>
             </div>
@@ -286,8 +745,8 @@
             <input id="setExpRetDays" type="number" min="1" max="365" value="30">
           </div>
           <div class="field">
-            <label>PIN Keamanan Admin (kosongkan = tanpa PIN)</label>
-            <input id="setAdminPin" type="password" placeholder="Contoh: 123456 (disarankan diisi)">
+            <label>PIN Keamanan Admin (default: 123456 · kosongkan = tanpa PIN)</label>
+            <input id="setAdminPin" type="password" placeholder="Default: 123456">
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
@@ -307,14 +766,26 @@
         <span>Edit Daftar Kamera / Pos &amp; Prefix Scanner (Tiap baris = 1 Pos · Bisa 1 Kamera untuk 2+ Pos)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button onclick="addCamRow(false)">+ Tambah Kamera (RTSP)</button>
-          <button onclick="addCamRow(true)" title="Tambah pos/scanner baru yang menumpang video kamera induk (tanpa koneksi RTSP ganda)">+ Tambah Pos (Sharing)</button>
+          <button onclick="addCamRow(true)"
+            title="Tambah pos/scanner baru yang menumpang video kamera induk (tanpa koneksi RTSP ganda)">+ Tambah Pos
+            (Sharing)</button>
           <button class="pri" onclick="saveCamerasConfig()">Simpan cameras.json</button>
         </div>
       </div>
       <div style="overflow-x:auto;">
         <table>
           <thead>
-            <tr><th>Aktif</th><th>ID Pos</th><th>Meja</th><th>Zona / Nama Pos</th><th>Sumber Video</th><th>IP</th><th>Prefix</th><th>URL RTSP Main Stream</th><th>Hapus</th></tr>
+            <tr>
+              <th>Aktif</th>
+              <th>ID Pos</th>
+              <th>Meja</th>
+              <th>Zona / Nama Pos</th>
+              <th>Sumber Video</th>
+              <th>IP</th>
+              <th>Prefix</th>
+              <th>URL RTSP Main Stream</th>
+              <th>Hapus</th>
+            </tr>
           </thead>
           <tbody id="camEditBody"></tbody>
         </table>
@@ -328,7 +799,7 @@
   <script>
     const UI_VERSION = 'v10';
     let adminPin = '';
-    try { adminPin = sessionStorage.getItem('pt_admin_pin') || ''; } catch {}
+    try { adminPin = sessionStorage.getItem('pt_admin_pin') || ''; } catch { }
     const origFetch = window.fetch.bind(window);
     window.fetch = async (url, opts = {}) => {
       const headers = new Headers(opts.headers || {});
@@ -355,7 +826,7 @@
         return;
       }
       adminPin = pin;
-      try { sessionStorage.setItem('pt_admin_pin', pin); } catch {}
+      try { sessionStorage.setItem('pt_admin_pin', pin); } catch { }
       document.getElementById('loginPinInput').value = '';
       document.getElementById('loginPinMsg').className = 'msg';
       document.getElementById('adminLoginModal').classList.remove('open');
@@ -364,7 +835,7 @@
     }
     function lockAdminSession() {
       adminPin = '';
-      try { sessionStorage.removeItem('pt_admin_pin'); } catch {}
+      try { sessionStorage.removeItem('pt_admin_pin'); } catch { }
       document.getElementById('btnLockAdmin').style.display = 'none';
       openAdminLoginModal();
     }
@@ -380,7 +851,7 @@
           if (d.unlocked) document.getElementById('btnLockAdmin').style.display = '';
           else openAdminLoginModal();
         }
-      } catch {}
+      } catch { }
     })();
     let activeRow = null;
     let scansData = [];
@@ -545,7 +1016,7 @@
       const postDef = activeRow.scan_mode === 'end' ? 10 : 90;
       const vHtml = activeRow.export_file
         ? '<video src="/exports/' + encodeURIComponent(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
-          '<div style="margin-top:5px;"><a href="/exports/' + encodeURIComponent(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
+        '<div style="margin-top:5px;"><a href="/exports/' + encodeURIComponent(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
         : '<div style="margin-top:8px; color:#6b7280;">Belum di-export.</div>';
 
       document.getElementById('detailBox').innerHTML =
@@ -789,11 +1260,11 @@
       if (d.ok) {
         if (payload.admin_pin && payload.admin_pin !== '********') {
           adminPin = payload.admin_pin;
-          try { sessionStorage.setItem('pt_admin_pin', adminPin); } catch {}
+          try { sessionStorage.setItem('pt_admin_pin', adminPin); } catch { }
           document.getElementById('btnLockAdmin').style.display = '';
         } else if (!payload.admin_pin) {
           adminPin = '';
-          try { sessionStorage.removeItem('pt_admin_pin'); } catch {}
+          try { sessionStorage.removeItem('pt_admin_pin'); } catch { }
           document.getElementById('btnLockAdmin').style.display = 'none';
         }
         if (d.recording) renderRecordingBanner(d.recording);
@@ -917,8 +1388,8 @@
         } else {
           listEl.innerHTML = d.dirs.map(item =>
             '<div class="folder-row" onclick="loadFolderPickerPath(\'' + esc(item.path).replace(/'/g, "\\'") + '\')">' +
-              '<span>' + (d.mode === 'drives' ? '💾' : '📁') + '</span>' +
-              '<span style="font-family:Consolas,monospace;">' + esc(item.name) + '</span>' +
+            '<span>' + (d.mode === 'drives' ? '💾' : '📁') + '</span>' +
+            '<span style="font-family:Consolas,monospace;">' + esc(item.name) + '</span>' +
             '</div>'
           ).join('');
         }
@@ -968,11 +1439,14 @@
       <div class="cb" style="display:flex; flex-direction:column; gap:10px; overflow:hidden;">
         <div style="display:flex; gap:6px; align-items:center;">
           <button id="fpBtnUp" onclick="loadFolderPickerPath(fpParentPath)">⬆ Naik / Drive</button>
-          <div id="fpCurPath" style="flex:1; font-family:Consolas,monospace; font-size:12px; background:#f3f4f6; padding:6px 8px; border-radius:4px; border:1px solid #d0d5dd; overflow-x:auto; white-space:nowrap;">--</div>
+          <div id="fpCurPath"
+            style="flex:1; font-family:Consolas,monospace; font-size:12px; background:#f3f4f6; padding:6px 8px; border-radius:4px; border:1px solid #d0d5dd; overflow-x:auto; white-space:nowrap;">
+            --</div>
         </div>
         <div id="fpList" class="folder-list"></div>
         <div style="display:flex; gap:6px; align-items:center;">
-          <input id="fpNewFolderName" type="text" placeholder="Nama folder baru (mis. cctv_records)" style="flex:1;" onkeydown="if(event.key==='Enter') createFolderInPicker()">
+          <input id="fpNewFolderName" type="text" placeholder="Nama folder baru (mis. cctv_records)" style="flex:1;"
+            onkeydown="if(event.key==='Enter') createFolderInPicker()">
           <button id="fpBtnCreate" class="ok" onclick="createFolderInPicker()">+ Buat Folder</button>
         </div>
         <div id="fpMsg" class="msg" style="margin-top:0;"></div>
@@ -991,7 +1465,8 @@
       <div class="cb">
         <div class="field">
           <label>Masukkan PIN Admin</label>
-          <input id="loginPinInput" type="password" placeholder="PIN Admin..." onkeydown="if(event.key==='Enter') submitAdminLogin()">
+          <input id="loginPinInput" type="password" placeholder="PIN Admin..."
+            onkeydown="if(event.key==='Enter') submitAdminLogin()">
         </div>
         <div id="loginPinMsg" class="msg"></div>
         <div style="display:flex; justify-content:flex-end; margin-top:10px;">
@@ -1001,4 +1476,5 @@
     </div>
   </div>
 </body>
+
 </html>

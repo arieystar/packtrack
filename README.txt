@@ -20,6 +20,7 @@ PACKTRACK VMS v10 — PANDUAN CEPAT INSTALASI & PENGGUNAAN
 -------------------------------------
 - Admin CS (Cari Resi, Export MP4, Setting Storage & Kamera):
   http://localhost:3000/admin.html
+  * PIN Admin default: 123456 (bisa diubah di Tab 2 "Storage, Start/Stop & Jadwal")
   (Jika diakses dari komputer lain di Wi-Fi/LAN, ganti "localhost"
   dengan IP PC Server, misal: http://192.168.1.50:3000/admin.html)
 
