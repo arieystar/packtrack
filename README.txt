@@ -6,14 +6,16 @@ PACKTRACK VMS v10 — PANDUAN CEPAT INSTALASI & PENGGUNAAN
 ------------------------
 - Pastikan PC memiliki koneksi internet sementara (hanya untuk unduh
   paket awal; setelah aktif, sistem berjalan 100% lokal/offline).
-- Klik 2x file: INSTALL_PACKTRACK.bat
+- Klik 2x file: PACKTRACK.bat
   (Jika muncul jendela konfirmasi Windows/UAC, klik "Yes").
-- Script otomatis akan:
-  * Mengecek / menginstall Node.js LTS & FFmpeg (via winget)
+- Pada instalasi pertama, script OTOMATIS menjalankan instalasi penuh:
+  * Mengecek / menginstall Node.js v22 LTS & FFmpeg otomatis
   * Menginstall paket server (npm install)
   * Menyalakan layanan 24 jam + auto-startup via PM2
   * Membuka port Windows Firewall (3000 & 8889)
-  * Membuka halaman Admin di browser
+  * Menampilkan IP LAN server & membuka halaman Admin di browser
+- Jika diklik lagi setelah terinstall, muncul menu pilihan 1-5
+  (Restart, Cek Status/IP, Scanner USB-COM, dan Menu Uninstall).
 
 
 2. HALAMAN YANG DIGUNAKAN SEHARI-HARI
@@ -57,10 +59,11 @@ Jika memakai scanner mode USB Virtual COM:
 
 5. UNINSTALL / RESET PENGATURAN
 -------------------------------
-Klik 2x file: UNINSTALL_PACKTRACK.bat
-Anda bisa memilih:
+Klik 2x file: PACKTRACK.bat -> pilih angka [5] lalu tekan ENTER.
+Anda bisa memilih detail penghapusan:
   [1] Hentikan layanan & firewall saja (data/video aman)
   [2] Reset Fresh (hapus database & config, video tetap aman)
   [3] Hapus video rekaman & export saja
-  [4] Uninstall Total (hapus semua aplikasi, DB, config & video)
+  [4] Uninstall Bersih (hapus layanan, DB, config & video; sisakan installer)
+  [5] Hapus Folder Total (hapus permanen seluruh folder)
 ====================================================================

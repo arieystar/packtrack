@@ -31,13 +31,12 @@ powershell -NoProfile -Command "$s = @{ port=3000; record_root='./records'; expo
 powershell -NoProfile -Command "$c = @(@{ id='CAM-01'; meja='Meja 1'; zona='Zona A (Kiri)'; osd='CAM-01 MEJA 1A'; brand='hikvision'; ip='192.168.1.101'; port_poe=1; prefix='C01|'; record_from=''; enabled=$true; rtsp='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/101'; rtsp_sub='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/102' }); [System.IO.File]::WriteAllText('%REL_DIR%\app\config\cameras.json', ($c | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))"
 powershell -NoProfile -Command "$sc = @{ default_scan_mode='start'; scanners=@(@{ port='COM3'; cam_id='CAM-01'; baud=9600; enabled=$false; note='Contoh scanner Meja 1 Zona A' }) } | ConvertTo-Json -Depth 5; [System.IO.File]::WriteAllText('%REL_DIR%\app\config\serial_scanners.json', $sc, [System.Text.UTF8Encoding]::new($false))"
 
-echo [4/5] Menyiapkan installer, uninstaller, panduan ^& README...
+echo [4/5] Menyiapkan PACKTRACK.bat, panduan ^& README...
 if exist "README.txt" copy /y "README.txt" "%REL_DIR%\README.txt" >nul
 if exist ".bat installer & manual\packtrack_panduan_lengkap_all_in_one-v10.html" (
   copy /y ".bat installer & manual\packtrack_panduan_lengkap_all_in_one-v10.html" "%REL_DIR%\Panduan_Lengkap.html" >nul
 )
-powershell -NoProfile -Command "(Get-Content 'INSTALL_PACKTRACK.bat' -Raw) -replace 'cd /d \"%%~dp0\"', 'cd /d \"%%~dp0app\"' | Set-Content '%REL_DIR%\INSTALL_PACKTRACK.bat' -NoNewline"
-powershell -NoProfile -Command "(Get-Content 'UNINSTALL_PACKTRACK.bat' -Raw) -replace 'cd /d \"%%~dp0\"', 'cd /d \"%%~dp0app\"' | Set-Content '%REL_DIR%\UNINSTALL_PACKTRACK.bat' -NoNewline"
+powershell -NoProfile -Command "(Get-Content 'PACKTRACK.bat' -Raw) -replace 'cd /d \"%%~dp0\"', 'cd /d \"%%~dp0app\"' | Set-Content '%REL_DIR%\PACKTRACK.bat' -NoNewline"
 
 echo [5/5] Mengemas ke PackTrack-v10-Release.zip...
 powershell -NoProfile -Command "Compress-Archive -Path '%REL_DIR%\*' -DestinationPath '%REL_ZIP%' -Force"

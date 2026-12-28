@@ -1,0 +1,363 @@
+@echo off
+setlocal EnableExtensions
+title PackTrack VMS v10 - Pengelola Server
+
+:: Minta izin Administrator otomatis jika belum Admin
+net session >nul 2>&1
+if errorlevel 1 (
+  echo Meminta izin Administrator...
+  powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+  exit /b
+)
+
+cd /d "%~dp0"
+set "APP_DIR=%CD%"
+
+:: Jika belum pernah install (node_modules belum ada) tapi package.json ada, langsung jalankan install pertama!
+if exist package.json (
+  if not exist node_modules (
+    echo ============================================================
+    echo   PACKTRACK VMS v10 - INSTALASI PERTAMA OTOMATIS
+    echo ============================================================
+    echo   Folder Kerja: %APP_DIR%
+    echo   Memulai pengecekan kebutuhan sistem ^& instalasi...
+    echo.
+    goto FULL_INSTALL
+  )
+)
+
+:MAIN_MENU
+cls
+echo ============================================================
+echo   PACKTRACK VMS v10 - MENU UTAMA
+echo ============================================================
+echo   Folder Kerja: %APP_DIR%
+echo.
+echo   [1] Install Ulang / Perbaiki Semua (Node, FFmpeg, npm, PM2, Firewall)
+echo   [2] Restart Semua Layanan PM2 (Server, Recorder, Cleanup)
+echo   [3] Cek Status Layanan PM2 ^& Alamat Akses (IP LAN / HP / TV)
+echo   [4] Aktifkan Scanner USB-COM (Opsi B2 - Cek Port COM)
+echo   [5] Uninstall / Reset Pengaturan (Buka Menu Pilihan Uninstall)
+echo   [0] Keluar
+echo ============================================================
+echo   Petunjuk: Ketik angka pilihan di bawah lalu tekan ENTER.
+set /p PILIH=Pilihan Anda [1/2/3/4/5/0]: 
+
+if "%PILIH%"=="1" goto FULL_INSTALL
+if "%PILIH%"=="2" goto RESTART_PM2
+if "%PILIH%"=="3" goto STATUS_AND_IP
+if "%PILIH%"=="4" goto SERIAL_COM
+if "%PILIH%"=="5" goto UNINSTALL_MENU
+if "%PILIH%"=="0" exit /b 0
+echo.
+echo [!] Pilihan tidak valid. Ketik angka 0 sampai 5 lalu tekan ENTER.
+timeout /t 2 >nul
+goto MAIN_MENU
+
+:FULL_INSTALL
+echo.
+echo [1/4] Mengecek kebutuhan sistem (Node.js ^& FFmpeg)...
+where node >nul 2>nul
+if errorlevel 1 (
+  echo [INFO] Node.js belum terinstall. Menginstall otomatis...
+  where winget >nul 2>nul
+  if not errorlevel 1 (
+    winget install OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements >nul 2>nul
+    call :refresh_path
+  )
+  where node >nul 2>nul
+  if errorlevel 1 (
+    echo [INFO] Mengunduh installer resmi Node.js v22 LTS dari nodejs.org...
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $v = ((Invoke-RestMethod 'https://nodejs.org/dist/index.json') | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1).version; if (-not $v) { $v = 'v22.14.0' }; $url = \"https://nodejs.org/dist/$v/node-$v-x64.msi\"; Write-Host \"Mengunduh $url ...\"; Invoke-WebRequest -Uri $url -OutFile \"$env:TEMP\node-lts.msi\" -UseBasicParsing"
+    if exist "%TEMP%\node-lts.msi" (
+      echo [INFO] Menginstall Node.js v22 LTS...
+      msiexec /i "%TEMP%\node-lts.msi" /passive /norestart
+      del /f /q "%TEMP%\node-lts.msi" >nul 2>nul
+      call :refresh_path
+    )
+  )
+  where node >nul 2>nul
+  if errorlevel 1 (
+    echo [ERROR] Node.js gagal terinstall otomatis. Install manual dari https://nodejs.org lalu ulangi.
+    pause
+    goto MAIN_MENU
+  )
+)
+for /f "tokens=*" %%v in ('node -v') do echo [OK] Node.js: %%v
+
+where ffmpeg >nul 2>nul
+if errorlevel 1 (
+  echo [INFO] FFmpeg belum terinstall. Menginstall otomatis...
+  where winget >nul 2>nul
+  if not errorlevel 1 (
+    winget install Gyan.FFmpeg --source winget --accept-package-agreements --accept-source-agreements >nul 2>nul
+    call :refresh_path
+  )
+  where ffmpeg >nul 2>nul
+  if errorlevel 1 (
+    echo [INFO] Mengunduh FFmpeg stabil terbaru ke C:\ffmpeg\bin...
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $zip = \"$env:TEMP\ffmpeg.zip\"; $ext = \"$env:TEMP\ffmpeg_ext\"; if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }; Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile $zip -UseBasicParsing; Expand-Archive -Path $zip -DestinationPath $ext -Force; New-Item -ItemType Directory -Path 'C:\ffmpeg\bin' -Force | Out-Null; $bin = (Get-ChildItem -Path $ext -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).DirectoryName; Copy-Item \"$bin\*.exe\" 'C:\ffmpeg\bin\' -Force; Remove-Item $zip,$ext -Recurse -Force; $mp = [Environment]::GetEnvironmentVariable('Path','Machine'); if ($mp -notlike '*C:\ffmpeg\bin*') { [Environment]::SetEnvironmentVariable('Path', $mp.TrimEnd(';') + ';C:\ffmpeg\bin', 'Machine') }"
+    call :refresh_path
+  )
+  where ffmpeg >nul 2>nul
+  if errorlevel 1 (
+    echo [ERROR] FFmpeg gagal terdeteksi di PATH. Restart PC atau cek Environment Variables.
+    pause
+    goto MAIN_MENU
+  )
+)
+echo [OK] FFmpeg terdeteksi.
+
+echo.
+echo [2/4] Menyiapkan folder kerja ^& paket npm...
+if not exist package.json (
+  echo [ERROR] File aplikasi ^(package.json / server.js^) tidak ditemukan di "%APP_DIR%"!
+  echo Silakan ekstrak ulang PackTrack-v10-Release.zip.
+  pause
+  goto MAIN_MENU
+)
+if not exist config mkdir config
+if not exist public mkdir public
+if not exist data mkdir data
+if not exist exports mkdir exports
+if not exist logs mkdir logs
+if not exist records mkdir records
+if exist node_modules\better-sqlite3 (
+  rmdir /s /q node_modules 2>nul
+  del /f /q package-lock.json 2>nul
+)
+call npm install --no-audit --no-fund
+if errorlevel 1 (
+  echo [ERROR] npm install gagal! Pastikan PC terhubung internet sementara lalu coba lagi.
+  pause
+  goto MAIN_MENU
+)
+
+echo.
+echo [3/4] Menyalakan layanan 24 jam via PM2...
+where pm2 >nul 2>nul
+if errorlevel 1 (
+  call npm install -g pm2 pm2-windows-startup
+  call :refresh_path
+)
+call pm2 delete packtrack-recorder packtrack-server packtrack-cleanup >nul 2>nul
+call pm2 start recorder.js --name packtrack-recorder
+call pm2 start server.js --name packtrack-server
+call pm2 start cleanup.js --name packtrack-cleanup
+call pm2-startup install >nul 2>nul
+call pm2 save --force
+
+echo.
+echo [4/4] Membuka port Windows Firewall (3000 ^& 8889)...
+netsh advfirewall firewall delete rule name="PackTrack Web 3000" >nul 2>&1
+netsh advfirewall firewall add rule name="PackTrack Web 3000" dir=in action=allow protocol=TCP localport=3000 >nul
+netsh advfirewall firewall delete rule name="PackTrack MediaMTX 8889" >nul 2>&1
+netsh advfirewall firewall add rule name="PackTrack MediaMTX 8889" dir=in action=allow protocol=TCP localport=8889 >nul
+
+call :detect_ip
+echo.
+echo ============================================================
+echo   PACKTRACK VMS v10 BERHASIL DIINSTALL ^& AKTIF!
+echo ============================================================
+echo   Buka di PC Server ini:
+echo     Admin Dashboard : http://localhost:3000/admin.html  (PIN: 123456)
+echo     Layar TV Pantau : http://localhost:3000/display.html
+if not "%LAN_IP%"=="" (
+  echo.
+  echo   Buka dari HP Meja / TV / PC Lain di Wi-Fi yang sama:
+  echo     Scanner HP Meja : http://%LAN_IP%:3000/scanner.html
+  echo     Layar TV Lain   : http://%LAN_IP%:3000/display.html
+  echo     Admin Jarak Jauh: http://%LAN_IP%:3000/admin.html
+)
+echo ============================================================
+call pm2 status
+start "" "http://localhost:3000/admin.html"
+pause
+goto MAIN_MENU
+
+:RESTART_PM2
+echo.
+call pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
+call pm2 status
+pause
+goto MAIN_MENU
+
+:STATUS_AND_IP
+echo.
+call :detect_ip
+call pm2 status
+echo.
+echo Alamat Akses PC Ini : http://localhost:3000/admin.html (PIN default: 123456)
+if not "%LAN_IP%"=="" (
+  echo Alamat HP Meja (LAN): http://%LAN_IP%:3000/scanner.html
+  echo Alamat TV (LAN)     : http://%LAN_IP%:3000/display.html
+)
+pause
+goto MAIN_MENU
+
+:SERIAL_COM
+echo.
+echo Daftar port COM yang terdeteksi di Windows:
+call node serial-bridge.js --list
+echo.
+set /p GO_SER=Jalankan packtrack-serial di PM2 sekarang? Ketik Y lalu ENTER [Y/N]: 
+if /i "%GO_SER%"=="Y" (
+  call pm2 delete packtrack-serial >nul 2>nul
+  call pm2 start serial-bridge.js --name packtrack-serial
+  call pm2 save --force
+  call pm2 status
+)
+pause
+goto MAIN_MENU
+
+:: ================= SUB-MENU UNINSTALL DETAIL =================
+:UNINSTALL_MENU
+set "REC_DIR=%APP_DIR%\records"
+set "EXP_DIR=%APP_DIR%\exports"
+if exist "config\settings.json" (
+  for /f "tokens=*" %%R in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.record_root) { $j.record_root } } catch {}"') do set "REC_DIR=%%R"
+  for /f "tokens=*" %%E in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.export_dir) { $j.export_dir } } catch {}"') do set "EXP_DIR=%%E"
+)
+set "REC_DIR=%REC_DIR:/=\%"
+set "EXP_DIR=%EXP_DIR:/=\%"
+
+cls
+echo ============================================================
+echo   PACKTRACK VMS v10 - MENU UNINSTALL ^& RESET
+echo ============================================================
+echo   Folder Aplikasi : %APP_DIR%
+echo   Folder Rekaman  : %REC_DIR%
+echo   Folder Export   : %EXP_DIR%
+echo.
+echo   [1] Hentikan ^& Hapus Layanan PM2 + Firewall saja
+echo       (Database resi, config, dan video TETAP AMAN)
+echo   [2] Reset Fresh: Hapus Layanan + Database + Pengaturan (config)
+echo       (File aplikasi ^& video rekaman TETAP AMAN)
+echo   [3] Hapus Video Rekaman ^& Klip Export saja
+echo       (Aplikasi, database, dan config TETAP AMAN)
+echo   [4] UNINSTALL BERSIH (Hapus PM2, Firewall, node_modules, DB, Config ^& Video)
+echo       (File installer ^& source code DISISAKAN agar bisa langsung install ulang)
+echo   [5] HAPUS FOLDER TOTAL (Hapus permanen seluruh folder ini termasuk installer)
+echo   [0] Kembali ke Menu Utama
+echo ============================================================
+echo   Petunjuk: Ketik angka pilihan di bawah lalu tekan ENTER.
+set /p UPILIH=Pilihan Uninstall [1/2/3/4/5/0]: 
+
+if "%UPILIH%"=="1" goto U_OPT1
+if "%UPILIH%"=="2" goto U_OPT2
+if "%UPILIH%"=="3" goto U_OPT3
+if "%UPILIH%"=="4" goto U_OPT4
+if "%UPILIH%"=="5" goto U_OPT5
+if "%UPILIH%"=="0" goto MAIN_MENU
+echo Pilihan tidak valid!
+timeout /t 2 >nul
+goto UNINSTALL_MENU
+
+:STOP_SERVICES
+echo.
+echo Menghentikan layanan PM2, proses Node/FFmpeg ^& menghapus auto-startup...
+where pm2 >nul 2>nul
+if not errorlevel 1 (
+  call pm2 delete all >nul 2>nul
+  call pm2 save --force >nul 2>nul
+  call pm2-startup uninstall >nul 2>nul
+  call pm2 kill >nul 2>nul
+)
+powershell -NoProfile -Command "$d = '%APP_DIR%'; Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('node.exe','ffmpeg.exe','mediamtx.exe') -and $_.CommandLine -and ($_.CommandLine -like ('*' + $d + '*') -or $_.CommandLine -like '*PM2*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>nul
+echo Menghapus aturan Windows Firewall...
+netsh advfirewall firewall delete rule name="PackTrack Web 3000" >nul 2>&1
+netsh advfirewall firewall delete rule name="PackTrack MediaMTX 8889" >nul 2>&1
+exit /b 0
+
+:U_OPT1
+call :STOP_SERVICES
+echo.
+echo [SELESAI] Layanan PackTrack, auto-startup, dan firewall sudah dihapus.
+echo Data resi, config, dan video Anda tetap aman.
+pause
+goto MAIN_MENU
+
+:U_OPT2
+echo.
+set /p YAKIN2=Yakin hapus DATABASE RESI ^& PENGATURAN? Ketik YA lalu ENTER: 
+if /i not "%YAKIN2%"=="YA" goto UNINSTALL_MENU
+call :STOP_SERVICES
+if exist data rmdir /s /q data
+if exist logs rmdir /s /q logs
+if exist config\settings.json del /f /q config\settings.json
+if exist config\cameras.json del /f /q config\cameras.json
+if exist config\serial_scanners.json del /f /q config\serial_scanners.json
+echo.
+echo [SELESAI] Database ^& pengaturan sudah di-reset fresh!
+pause
+goto MAIN_MENU
+
+:U_OPT3
+echo.
+echo PERINGATAN: Semua video di "%REC_DIR%" dan "%EXP_DIR%" akan dihapus!
+set /p YAKIN3=Ketik HAPUS lalu ENTER untuk konfirmasi: 
+if /i not "%YAKIN3%"=="HAPUS" goto UNINSTALL_MENU
+if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
+if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
+if exist records rmdir /s /q records
+if exist exports rmdir /s /q exports
+echo.
+echo [SELESAI] Semua video rekaman ^& hasil export telah dihapus.
+pause
+goto MAIN_MENU
+
+:U_OPT4
+echo.
+echo PERINGATAN: Layanan PM2, Firewall, node_modules, Database, Config,
+echo dan Video di "%REC_DIR%" akan DIHAPUS (installer ^& source code disisakan).
+set /p YAKIN4=Ketik HAPUS lalu ENTER untuk melanjutkan: 
+if /i not "%YAKIN4%"=="HAPUS" goto UNINSTALL_MENU
+call :STOP_SERVICES
+set /p DEL_PM2=Hapus juga PM2 global (npm uninstall -g pm2)? Ketik Y/N lalu ENTER [Y/N]: 
+if /i "%DEL_PM2%"=="Y" (
+  call npm uninstall -g pm2 pm2-windows-startup >nul 2>nul
+)
+if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
+if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
+if exist node_modules rmdir /s /q node_modules
+if exist data rmdir /s /q data
+if exist logs rmdir /s /q logs
+if exist records rmdir /s /q records
+if exist exports rmdir /s /q exports
+if exist cctv_records rmdir /s /q cctv_records
+if exist config\settings.json del /f /q config\settings.json
+if exist config\cameras.json del /f /q config\cameras.json
+if exist config\serial_scanners.json del /f /q config\serial_scanners.json
+echo.
+echo [SELESAI] Uninstall bersih selesai! Jalankan PACKTRACK.bat jika ingin install ulang.
+pause
+goto MAIN_MENU
+
+:U_OPT5
+echo.
+echo PERINGATAN KERAS: Seluruh folder aplikasi "%APP_DIR%" termasuk installer
+echo dan semua video di "%REC_DIR%" akan DIHAPUS PERMANEN!
+set /p YAKIN5=Ketik HAPUS lalu ENTER untuk melanjutkan: 
+if /i not "%YAKIN5%"=="HAPUS" goto UNINSTALL_MENU
+call :STOP_SERVICES
+set /p DEL_PM2_5=Hapus juga PM2 global (npm uninstall -g pm2)? Ketik Y/N lalu ENTER [Y/N]: 
+if /i "%DEL_PM2_5%"=="Y" (
+  call npm uninstall -g pm2 pm2-windows-startup >nul 2>nul
+)
+if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
+if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
+echo.
+echo Menghapus folder aplikasi "%APP_DIR%"...
+echo Jendela ini akan menutup otomatis setelah penghapusan selesai.
+cd /d "%TEMP%"
+start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q "%APP_DIR%""
+exit /b 0
+
+:detect_ip
+set "LAN_IP="
+for /f "tokens=*" %%I in ('powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -First 1).IPAddress"') do set "LAN_IP=%%I"
+exit /b 0
+
+:refresh_path
+for /f "tokens=*" %%P in ('powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%P"
+exit /b 0
