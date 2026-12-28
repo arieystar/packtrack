@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PackTrack Scanner Meja v10</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 14px; background: #f3f4f6; color: #111827; font-size: 13.5px; }
+    .card { background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: 14px; max-width: 620px; margin: 0 auto; }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    h2 { margin: 0; font-size: 17px; }
+    .status { font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 3px; border: 1px solid transparent; }
+    .status.on { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+    .status.off { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    input[type="text"] { width: 100%; font-size: 20px; padding: 12px; border: 2px solid #1d4ed8; border-radius: 5px; }
+    select, button { padding: 6px 9px; font-size: 13px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; }
+    button { cursor: pointer; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 10px; }
+    .chip { font-size: 11px; font-family: Consolas, monospace; padding: 2px 6px; border-radius: 3px; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .box { margin-top: 7px; padding: 9px 11px; border-radius: 4px; font-size: 13px; font-weight: 600; word-break: break-word; }
+    .ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .dup { background: #dc2626; color: #ffffff; border: 2px solid #991b1b; font-size: 14.5px; }
+    .repack { background: #eff6ff; color: #1e40af; border: 1px solid #93c5fd; }
+    .warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+    .err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .repack-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; padding: 4px 8px; border-radius: 4px; border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; cursor: pointer; }
+    .count { font-size: 12.5px; color: #374151; font-weight: 600; }
+    .ver-badge { display: inline-block; font-size: 10.5px; font-weight: 700; font-family: Consolas, monospace; padding: 2px 6px; border-radius: 3px; background: #1d4ed8; color: #fff; vertical-align: middle; margin-left: 5px; }
+    .ver-badge.warn { background: #b91c1c; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <h2>Input Barcode Scanner Meja <span id="verBadge" class="ver-badge">v10</span></h2>
+      <span id="srvStatus" class="status off">Mengecek...</span>
+    </div>
+    <div class="row">
+      <select id="mode" onchange="savePrefs()">
+        <option value="start">SOP: Scan di Awal Packing</option>
+        <option value="end">SOP: Scan di Akhir Packing</option>
+      </select>
+      <select id="camMode" onchange="savePrefs()">
+        <option value="AUTO">Otomatis Prefix Scanner (C01|)</option>
+      </select>
+      <label class="repack-toggle" title="Centang 1x jika sengaja packing ulang resi yang sudah pernah di-scan">
+        <input type="checkbox" id="repackChk"> Mode Re-Pack (1×)
+      </label>
+      <span class="count">Sukses: <span id="okCount">0</span></span>
+    </div>
+    <input id="inp" type="text" placeholder="Arahkan cursor di sini lalu scan..." autofocus autocomplete="off">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;">
+      <span style="font-size:11.5px; color:#6b7280;" id="hintText">Mode otomatis: scanner mengirim <code>C01|NO_RESI</code> + Enter</span>
+      <button onclick="document.getElementById('log').innerHTML=''" style="font-size:11.5px;">Bersihkan Log</button>
+    </div>
+    <div class="chips" id="prefixChips"></div>
+    <div id="log"></div>
+  </div>
+
+  <script>
+    const inp = document.getElementById('inp');
+    const log = document.getElementById('log');
+    const mode = document.getElementById('mode');
+    const camMode = document.getElementById('camMode');
+    const okCountEl = document.getElementById('okCount');
+    const srvStatus = document.getElementById('srvStatus');
+    const hintText = document.getElementById('hintText');
+    const UI_VERSION = 'v10';
+    let okCount = 0;
+    window._camInitDone = false;
+
+    function loadPrefs() {
+      try {
+        const m = localStorage.getItem('pt_scan_mode');
+        if (m === 'start' || m === 'end') mode.value = m;
+        const c = localStorage.getItem('pt_scan_cam');
+        if (c) window._savedCam = c;
+      } catch {}
+    }
+    function savePrefs() {
+      try {
+        localStorage.setItem('pt_scan_mode', mode.value);
+        localStorage.setItem('pt_scan_cam', camMode.value);
+      } catch {}
+      hintText.innerHTML = camMode.value === 'AUTO'
+        ? 'Mode otomatis: scanner mengirim <code>C01|NO_RESI</code> + Enter'
+        : 'Mode manual tanpa prefix: semua scan masuk ke <strong>' + camMode.value + '</strong>';
+    }
+    function beep(kind) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const tone = (freq, off, dur, type, vol) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = type; o.frequency.value = freq; g.gain.value = vol;
+          o.connect(g); g.connect(ctx.destination);
+          o.start(ctx.currentTime + off); o.stop(ctx.currentTime + off + dur);
+        };
+        if (kind === 'ok' || kind === true) {
+          tone(1020, 0, 0.10, 'sine', 0.09);
+        } else if (kind === 'repack') {
+          tone(760, 0, 0.09, 'triangle', 0.10);
+          tone(1060, 0.12, 0.12, 'triangle', 0.10);
+        } else if (kind === 'dup') {
+          tone(300, 0, 0.16, 'sawtooth', 0.18);
+          tone(220, 0.20, 0.16, 'sawtooth', 0.18);
+          tone(300, 0.40, 0.24, 'sawtooth', 0.20);
+        } else {
+          tone(260, 0, 0.24, 'square', 0.12);
+        }
+        setTimeout(() => { try { ctx.close(); } catch {} }, 1000);
+      } catch {}
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function formatLokasi(meja, zona) {
+      const m = String(meja || '').trim();
+      const z = String(zona || '').trim();
+      if (m && z) return m + ' · ' + z;
+      return m || z || '-';
+    }
+    async function refreshStatus() {
+      try {
+        const r = await fetch('/api/status');
+        const d = await r.json();
+        if (!d.ok) throw new Error();
+        const vb = document.getElementById('verBadge');
+        const sv = d.version || 'lama';
+        if (vb) {
+          vb.className = sv === UI_VERSION ? 'ver-badge' : 'ver-badge warn';
+          vb.textContent = sv === UI_VERSION ? UI_VERSION : (UI_VERSION + ' ≠ API ' + sv);
+        }
+        srvStatus.textContent = 'Server Online';
+        srvStatus.className = 'status on';
+        const active = d.cameras.filter(c => c.enabled);
+        const cur = window._camInitDone ? camMode.value : (window._savedCam || camMode.value || 'AUTO');
+        window._camInitDone = true;
+        camMode.innerHTML = '<option value="AUTO">Otomatis Prefix Scanner (C01|)</option>' +
+          active.map(c => '<option value="' + esc(c.id) + '">Manual: ' + esc(c.id) + ' (' + esc(formatLokasi(c.meja, c.zona)) + ')' + (c.record_from ? ' [via ' + esc(c.record_from) + ']' : '') + '</option>').join('');
+        if ([...camMode.options].some(o => o.value === cur)) camMode.value = cur;
+        document.getElementById('prefixChips').innerHTML = active.map(c =>
+          '<span class="chip">' + esc(c.prefix) + ' = ' + esc(c.id) + ' (' + esc(formatLokasi(c.meja, c.zona)) + ')' + (c.record_from ? ' [via ' + esc(c.record_from) + ']' : '') + '</span>'
+        ).join('');
+        savePrefs();
+      } catch {
+        srvStatus.textContent = 'Offline!';
+        srvStatus.className = 'status off';
+      }
+    }
+
+    inp.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      const raw = inp.value.trim();
+      inp.value = '';
+      if (!raw) return;
+
+      const repackChk = document.getElementById('repackChk');
+      const isRepack = Boolean(repackChk && repackChk.checked);
+      const payload = camMode.value === 'AUTO'
+        ? { raw, scan_mode: mode.value, repack: isRepack }
+        : { resi: raw, cam_id: camMode.value, scan_mode: mode.value, repack: isRepack };
+      if (repackChk) repackChk.checked = false;
+
+      try {
+        const r = await fetch('/api/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await r.json();
+        const div = document.createElement('div');
+        if (data.ok && data.armed_repack) {
+          div.className = 'box repack';
+          div.textContent = 'MODE RE-PACK AKTIF (30 dtk): ' + data.message;
+          beep('repack');
+        } else if (data.ok && data.ignored) {
+          div.className = 'box warn';
+          div.textContent = 'DIABAIKAN (Double-Scan Cepat): ' + data.resi + ' (' + data.cam_id + ' · ' + formatLokasi(data.meja, data.zona) + ')';
+          beep('ok');
+        } else if (data.ok && data.repacked) {
+          const vTag = (data.record_cam && data.record_cam !== data.cam_id) ? (' [vid: ' + data.record_cam + ']') : '';
+          div.className = 'box repack';
+          div.textContent = 'RE-PACK OK: ' + data.resi + ' -> ' + data.cam_id + vTag + ' (' + formatLokasi(data.meja, data.zona) + ') @ ' + data.time;
+          beep('repack');
+        } else if (data.ok) {
+          const vTag = (data.record_cam && data.record_cam !== data.cam_id) ? (' [vid: ' + data.record_cam + ']') : '';
+          okCount++; okCountEl.textContent = okCount;
+          div.className = 'box ok';
+          div.textContent = 'OK: ' + data.resi + ' -> ' + data.cam_id + vTag + ' (' + formatLokasi(data.meja, data.zona) + ') @ ' + data.time;
+          beep('ok');
+        } else if (data.duplicate) {
+          div.className = 'box dup';
+          div.textContent = '⚠ ' + data.error;
+          beep('dup');
+        } else {
+          div.className = 'box err';
+          div.textContent = 'GAGAL: ' + data.error;
+          beep('err');
+        }
+        log.prepend(div);
+        while (log.children.length > 25) log.lastChild.remove();
+      } catch {
+        beep(false);
+        const div = document.createElement('div');
+        div.className = 'box err';
+        div.textContent = 'Koneksi ke PC Server terputus!';
+        log.prepend(div);
+      }
+    });
+
+    setInterval(() => {
+      if (document.activeElement !== mode && document.activeElement !== camMode) inp.focus();
+    }, 1800);
+    loadPrefs();
+    refreshStatus();
+    setInterval(refreshStatus, 30000);
+  </script>
+</body>
+</html>

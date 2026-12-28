@@ -1,0 +1,1313 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+
+const APP_VERSION = 'v10';
+const CONFIG_DIR = path.join(__dirname, 'config');
+const CONFIG_PATH = path.join(CONFIG_DIR, 'cameras.json');
+const SETTINGS_PATH = path.join(CONFIG_DIR, 'settings.json');
+const DATA_DIR = path.join(__dirname, 'data');
+
+const DEFAULT_SETTINGS = {
+  port: 3000,
+  record_root: "./records",
+  export_dir: "./exports",
+  segment_minutes: 15,
+  max_usage_pct: 85,
+  target_usage_pct: 80,
+  watermark_font: "C:/Windows/Fonts/arial.ttf",
+  recording_mode: "auto",
+  schedule_enabled: false,
+  schedule_start: "08:00",
+  schedule_end: "17:30",
+  schedule_days: [1, 2, 3, 4, 5, 6],
+  duplicate_check: true,
+  dup_debounce_sec: 5,
+  min_resi_length: 5,
+  repack_keyword: "REPACK",
+  export_retention_days: 30,
+  admin_pin: ""
+};
+
+fs.mkdirSync(CONFIG_DIR, { recursive: true });
+fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!fs.existsSync(SETTINGS_PATH)) {
+  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(DEFAULT_SETTINGS, null, 2), 'utf8');
+}
+
+// ===== DATABASE LAYER: Native node:sqlite (Node 22.5+/24) + Auto JSON Fallback (Node 20) =====
+function createStore(dataDir) {
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(dataDir, 'packtrack.db'));
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS scans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        resi TEXT NOT NULL,
+        cam_id TEXT NOT NULL,
+        record_cam TEXT DEFAULT '',
+        meja TEXT NOT NULL,
+        zona TEXT DEFAULT '',
+        scan_time_ms INTEGER NOT NULL,
+        scan_mode TEXT DEFAULT 'start',
+        status TEXT DEFAULT 'packed',
+        note TEXT DEFAULT '',
+        export_file TEXT DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_scans_resi ON scans(resi);
+    `);
+    try {
+      const cols = db.prepare('PRAGMA table_info(scans)').all();
+      if (!cols.some(c => c.name === 'record_cam')) {
+        db.exec("ALTER TABLE scans ADD COLUMN record_cam TEXT DEFAULT ''");
+        console.log('[DB v10] Migrasi otomatis: kolom record_cam ditambahkan ke tabel scans.');
+      }
+    } catch (mErr) {
+      console.warn('[DB v10] Gagal cek/migrasi kolom record_cam:', mErr.message);
+    }
+    console.log('[DB v10] Menggunakan SQLite bawaan Node.js (node:sqlite -> data/packtrack.db)');
+    return {
+      engine: 'node:sqlite',
+      countScans() {
+        return Number(db.prepare('SELECT COUNT(*) AS c FROM scans').get().c);
+      },
+      insertScan({ resi, cam_id, record_cam, meja, zona, scan_time_ms, scan_mode }) {
+        const recCam = String(record_cam || cam_id || '').trim();
+        const info = db.prepare(
+          'INSERT INTO scans (resi, cam_id, record_cam, meja, zona, scan_time_ms, scan_mode) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        ).run(resi, cam_id, recCam, meja, zona, scan_time_ms, scan_mode);
+        return Number(info.lastInsertRowid);
+      },
+      searchScans(q, status) {
+        const where = [];
+        const params = [];
+        if (q) { where.push('(resi LIKE ? OR note LIKE ?)'); params.push(`%${q}%`, `%${q}%`); }
+        if (status) { where.push('status = ?'); params.push(status); }
+        const sql = `SELECT * FROM scans ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY scan_time_ms DESC LIMIT 200`;
+        return db.prepare(sql).all(...params);
+      },
+      getScanById(id) {
+        return db.prepare('SELECT * FROM scans WHERE id = ?').get(Number(id)) || null;
+      },
+      updateScan(id, status, note) {
+        db.prepare('UPDATE scans SET status = ?, note = ? WHERE id = ?').run(status, note, Number(id));
+      },
+      setExportFile(id, filename) {
+        db.prepare('UPDATE scans SET export_file = ? WHERE id = ?').run(filename, Number(id));
+      },
+      deleteScan(id) {
+        db.prepare('DELETE FROM scans WHERE id = ?').run(Number(id));
+      },
+      findLatestByResi(resi) {
+        return db.prepare('SELECT * FROM scans WHERE UPPER(resi) = UPPER(?) ORDER BY scan_time_ms DESC LIMIT 1').get(resi) || null;
+      },
+      repackUpdateScan(id, { cam_id, record_cam, meja, zona, scan_time_ms, scan_mode, note }) {
+        const recCam = String(record_cam || cam_id || '').trim();
+        db.prepare(
+          'UPDATE scans SET cam_id = ?, record_cam = ?, meja = ?, zona = ?, scan_time_ms = ?, scan_mode = ?, note = ?, export_file = ? WHERE id = ?'
+        ).run(cam_id, recCam, meja, zona, scan_time_ms, scan_mode, note, '', Number(id));
+      },
+      getTodaySummary(startOfDayMs) {
+        const rows = db.prepare('SELECT id, resi, cam_id, record_cam, meja, zona, scan_time_ms, note FROM scans WHERE scan_time_ms >= ? ORDER BY scan_time_ms DESC').all(Number(startOfDayMs));
+        const byCam = {};
+        for (const r of rows) {
+          if (!byCam[r.cam_id]) {
+            byCam[r.cam_id] = { count: 0, lastScan: r };
+          }
+          byCam[r.cam_id].count++;
+        }
+        return { totalToday: rows.length, byCam };
+      },
+      allScansForCsv() {
+        return db.prepare('SELECT * FROM scans ORDER BY scan_time_ms DESC LIMIT 5000').all();
+      }
+    };
+  } catch (err) {
+    console.log('[DB v10] node:sqlite tidak tersedia (' + err.message + '), memakai penyimpanan JSON lokal (data/packtrack_scans.json)');
+    const jsonPath = path.join(dataDir, 'packtrack_scans.json');
+    let state = { nextId: 1, rows: [] };
+    try {
+      if (fs.existsSync(jsonPath)) state = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    } catch {}
+    const save = () => fs.writeFileSync(jsonPath, JSON.stringify(state, null, 2), 'utf8');
+    return {
+      engine: 'json-local',
+      countScans() { return state.rows.length; },
+      insertScan({ resi, cam_id, record_cam, meja, zona, scan_time_ms, scan_mode }) {
+        const id = state.nextId++;
+        const recCam = String(record_cam || cam_id || '').trim();
+        state.rows.push({ id, resi, cam_id, record_cam: recCam, meja, zona, scan_time_ms, scan_mode, status: 'packed', note: '', export_file: '' });
+        save();
+        return id;
+      },
+      searchScans(q, status) {
+        const ql = q.toLowerCase();
+        return state.rows
+          .filter(r => (!ql || r.resi.toLowerCase().includes(ql) || (r.note || '').toLowerCase().includes(ql)) && (!status || r.status === status))
+          .sort((a, b) => b.scan_time_ms - a.scan_time_ms)
+          .slice(0, 200);
+      },
+      getScanById(id) { return state.rows.find(r => r.id === Number(id)) || null; },
+      updateScan(id, status, note) {
+        const r = state.rows.find(x => x.id === Number(id));
+        if (r) { r.status = status; r.note = note; save(); }
+      },
+      setExportFile(id, filename) {
+        const r = state.rows.find(x => x.id === Number(id));
+        if (r) { r.export_file = filename; save(); }
+      },
+      deleteScan(id) {
+        state.rows = state.rows.filter(x => x.id !== Number(id));
+        save();
+      },
+      findLatestByResi(resi) {
+        const up = String(resi || '').toUpperCase();
+        const matches = state.rows.filter(r => String(r.resi || '').toUpperCase() === up).sort((a, b) => b.scan_time_ms - a.scan_time_ms);
+        return matches[0] || null;
+      },
+      repackUpdateScan(id, { cam_id, record_cam, meja, zona, scan_time_ms, scan_mode, note }) {
+        const r = state.rows.find(x => x.id === Number(id));
+        if (r) {
+          r.cam_id = cam_id; r.record_cam = String(record_cam || cam_id || '').trim();
+          r.meja = meja; r.zona = zona;
+          r.scan_time_ms = scan_time_ms; r.scan_mode = scan_mode;
+          r.note = note; r.export_file = '';
+          save();
+        }
+      },
+      getTodaySummary(startOfDayMs) {
+        const rows = state.rows.filter(r => r.scan_time_ms >= Number(startOfDayMs)).sort((a, b) => b.scan_time_ms - a.scan_time_ms);
+        const byCam = {};
+        for (const r of rows) {
+          if (!byCam[r.cam_id]) {
+            byCam[r.cam_id] = { count: 0, lastScan: r };
+          }
+          byCam[r.cam_id].count++;
+        }
+        return { totalToday: rows.length, byCam };
+      },
+      allScansForCsv() {
+        return [...state.rows].sort((a, b) => b.scan_time_ms - a.scan_time_ms).slice(0, 5000);
+      }
+    };
+  }
+}
+
+const store = createStore(DATA_DIR);
+
+function loadSettings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
+    return { ...DEFAULT_SETTINGS, ...raw };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function parseTimeMin(str, fallbackMin) {
+  const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallbackMin;
+  const h = Number(m[1]), mi = Number(m[2]);
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return fallbackMin;
+  return h * 60 + mi;
+}
+
+function normalizeTimeStr(str, fallback) {
+  const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallback;
+  const h = Number(m[1]), mi = Number(m[2]);
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return fallback;
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
+
+function normalizeDays(arr) {
+  if (!Array.isArray(arr)) return [1, 2, 3, 4, 5, 6];
+  const uniq = [...new Set(arr.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))];
+  return uniq;
+}
+
+function evaluateRecordingState(st, nowDate = new Date()) {
+  const mode = ['auto', 'on', 'off'].includes(st.recording_mode) ? st.recording_mode : 'auto';
+  const schedEnabled = Boolean(st.schedule_enabled);
+  const startStr = normalizeTimeStr(st.schedule_start, '08:00');
+  const endStr = normalizeTimeStr(st.schedule_end, '17:30');
+  const days = normalizeDays(st.schedule_days);
+
+  let shouldRecord = true;
+  let state = 'ALWAYS_ON';
+  let reason = 'Rekam 24 Jam (Jadwal nonaktif)';
+
+  if (mode === 'off') {
+    shouldRecord = false;
+    state = 'PAUSED';
+    reason = 'Dihentikan manual (Stop)';
+  } else if (mode === 'on') {
+    shouldRecord = true;
+    state = 'FORCED_ON';
+    reason = 'Dipaksa rekam manual (Override Jadwal)';
+  } else if (schedEnabled) {
+    const startMin = parseTimeMin(startStr, 8 * 60);
+    const endMin = parseTimeMin(endStr, 17 * 60 + 30);
+    const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+    const today = nowDate.getDay();
+
+    let inWindow = false;
+    if (startMin < endMin) {
+      inWindow = days.includes(today) && nowMin >= startMin && nowMin < endMin;
+    } else if (startMin > endMin) {
+      const yesterday = (today + 6) % 7;
+      inWindow = (days.includes(today) && nowMin >= startMin) || (days.includes(yesterday) && nowMin < endMin);
+    } else {
+      inWindow = days.includes(today);
+    }
+
+    if (inWindow) {
+      shouldRecord = true;
+      state = 'SCHEDULE_ACTIVE';
+      reason = `Aktif sesuai jadwal (${startStr}-${endStr})`;
+    } else {
+      shouldRecord = false;
+      state = 'SCHEDULE_STANDBY';
+      reason = `Standby di luar jadwal (${startStr}-${endStr})`;
+    }
+  }
+
+  return {
+    shouldRecord,
+    state,
+    reason,
+    mode,
+    schedule_enabled: schedEnabled,
+    schedule_start: startStr,
+    schedule_end: endStr,
+    schedule_days: days
+  };
+}
+
+function resolveDir(p, fallback) {
+  const raw = String(p || fallback || '').trim();
+  if (!raw) return path.resolve(__dirname, fallback);
+  return path.isAbsolute(raw) ? raw : path.resolve(__dirname, raw);
+}
+
+function getRuntimePaths() {
+  const cfg = loadSettings();
+  const recordRoot = resolveDir(process.env.RECORD_ROOT || cfg.record_root, DEFAULT_SETTINGS.record_root);
+  const exportDir = resolveDir(cfg.export_dir, './exports');
+  const segmentMs = Math.max(5, Number(cfg.segment_minutes) || 15) * 60 * 1000;
+  const fontPath = String(process.env.WATERMARK_FONT || cfg.watermark_font || DEFAULT_SETTINGS.watermark_font);
+  return { cfg, recordRoot, exportDir, segmentMs, fontPath };
+}
+
+function listAvailableDrives() {
+  const drives = [];
+  if (process.platform === 'win32') {
+    for (let code = 67; code <= 90; code++) {
+      const letter = String.fromCharCode(code);
+      const root = letter + ':\\';
+      try {
+        if (!fs.existsSync(root)) continue;
+        const st = fs.statfsSync(root);
+        const totalGb = Number(((st.blocks * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
+        const freeGb = Number(((st.bavail * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
+        const usedPct = st.blocks ? Number(((1 - st.bavail / st.blocks) * 100).toFixed(1)) : 0;
+        if (totalGb > 0) drives.push({ mount: letter + ':/', label: letter + ':\\', totalGb, freeGb, usedPct });
+      } catch {}
+    }
+  } else {
+    const candidates = ['/'];
+    for (const base of ['/mnt', '/media']) {
+      try {
+        if (fs.existsSync(base)) {
+          for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+            if (entry.isDirectory()) candidates.push(path.join(base, entry.name));
+          }
+        }
+      } catch {}
+    }
+    for (const mp of candidates) {
+      try {
+        const st = fs.statfsSync(mp);
+        const totalGb = Number(((st.blocks * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
+        const freeGb = Number(((st.bavail * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
+        const usedPct = st.blocks ? Number(((1 - st.bavail / st.blocks) * 100).toFixed(1)) : 0;
+        if (totalGb > 0) drives.push({ mount: mp, label: mp, totalGb, freeGb, usedPct });
+      } catch {}
+    }
+  }
+  return drives;
+}
+
+const initPaths = getRuntimePaths();
+const PORT = Number(process.env.PORT || initPaths.cfg.port || 3000);
+try { fs.mkdirSync(initPaths.exportDir, { recursive: true }); } catch {}
+
+function loadCameras() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+  } catch (err) {
+    console.error('Gagal membaca config/cameras.json:', err.message);
+    return [];
+  }
+}
+
+function parseFilenameTimeMs(filename) {
+  const m = filename.match(/_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})\.mkv$/);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, sec] = m;
+  return new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec)).getTime();
+}
+
+function fmtLocal(ms) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function formatLokasi(meja, zona) {
+  const m = String(meja || '').trim();
+  const z = String(zona || '').trim();
+  if (m && z) return `${m} · ${z}`;
+  return m || z || '-';
+}
+
+function escapeDrawtext(str) {
+  return String(str)
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/%/g, '\\%');
+}
+
+function resolveRecordSource(cam, allCameras) {
+  const byId = new Map(allCameras.map(c => [String(c.id || '').trim(), c]));
+  const visited = new Set();
+  let cur = cam;
+  let hops = 0;
+
+  while (cur && hops < 5) {
+    const curId = String(cur.id || '').trim();
+    const ref = String(cur.record_from || '').trim();
+    if (!ref) {
+      return {
+        sourceId: curId,
+        isShared: hops > 0,
+        ok: cur.enabled !== false && Boolean(String(cur.rtsp || '').trim()),
+        error: cur.enabled === false
+          ? `Kamera induk ${curId} nonaktif`
+          : (!String(cur.rtsp || '').trim() ? `Kamera ${curId} belum punya RTSP` : '')
+      };
+    }
+    if (visited.has(curId) || ref === curId) {
+      return { sourceId: ref, isShared: true, ok: false, error: `Loop record_from pada ${curId}` };
+    }
+    visited.add(curId);
+    const parent = byId.get(ref);
+    if (!parent) {
+      return { sourceId: ref, isShared: true, ok: false, error: `Kamera induk ${ref} tidak ditemukan` };
+    }
+    cur = parent;
+    hops++;
+  }
+  return { sourceId: String(cam.record_from || cam.id), isShared: true, ok: false, error: 'Rantai record_from terlalu dalam' };
+}
+
+function getCameraHealth(camId, recordRoot) {
+  const dir = path.join(recordRoot, camId);
+  if (!fs.existsSync(dir)) return { status: 'NO_DIR', lastFileMs: null };
+  let newest = 0;
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.mkv')) continue;
+    try {
+      const m = fs.statSync(path.join(dir, f)).mtimeMs;
+      if (m > newest) newest = m;
+    } catch {}
+  }
+  if (!newest) return { status: 'EMPTY', lastFileMs: null };
+  const ageSec = (Date.now() - newest) / 1000;
+  return { status: ageSec < 90 ? 'RECORDING' : 'STALE', lastFileMs: newest, ageSec: Math.round(ageSec) };
+}
+
+const app = express();
+app.use(express.json({ limit: '2mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ===== REAL-TIME DISPLAY HUB (SSE) & RE-PACK ARMING =====
+const sseClients = new Set();
+const recentEvents = [];
+const repackArmed = new Map(); // cam_id -> expiresAtMs
+let eventSeq = 1;
+
+function broadcastEvent(evt) {
+  const now = Date.now();
+  const payload = {
+    seq: eventSeq++,
+    ts: now,
+    time: fmtLocal(now),
+    ...evt
+  };
+  if (payload.type !== 'recording_change') {
+    recentEvents.unshift(payload);
+    if (recentEvents.length > 30) recentEvents.length = 30;
+  }
+  const msg = 'data: ' + JSON.stringify(payload) + '\n\n';
+  for (const client of sseClients) {
+    try { client.write(msg); } catch { sseClients.delete(client); }
+  }
+  return payload;
+}
+
+setInterval(() => {
+  for (const client of sseClients) {
+    try { client.write(': ping\n\n'); } catch { sseClients.delete(client); }
+  }
+}, 25000);
+
+function getStartOfTodayMs() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+app.get('/', (req, res) => res.redirect('/admin.html'));
+
+app.get('/api/version', (req, res) => {
+  res.json({ ok: true, version: APP_VERSION, dbEngine: store.engine });
+});
+
+app.get('/api/events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (res.flushHeaders) res.flushHeaders();
+  res.write(': connected\n\n');
+  sseClients.add(res);
+  req.on('close', () => { sseClients.delete(res); });
+});
+
+app.get('/api/display-state', (req, res) => {
+  const { cfg, recordRoot } = getRuntimePaths();
+  const now = Date.now();
+  const recState = evaluateRecordingState(cfg, new Date(now));
+  const summary = store.getTodaySummary(getStartOfTodayMs());
+
+  const allCams = loadCameras();
+  const cams = allCams.filter(c => c.enabled !== false).map(c => {
+    const recSrc = resolveRecordSource(c, allCams);
+    const stat = summary.byCam[c.id] || { count: 0, lastScan: null };
+    const armedUntil = repackArmed.get(c.id) || 0;
+    if (armedUntil && armedUntil <= now) repackArmed.delete(c.id);
+    const health = !recState.shouldRecord
+      ? { status: recState.state === 'PAUSED' ? 'PAUSED' : 'STANDBY', lastFileMs: null }
+      : !recSrc.ok
+        ? { status: 'NO_PARENT', lastFileMs: null, sourceCam: recSrc.sourceId, error: recSrc.error }
+        : getCameraHealth(recSrc.sourceId, recordRoot);
+    return {
+      id: c.id,
+      meja: c.meja,
+      zona: c.zona || '',
+      prefix: c.prefix || '',
+      record_from: recSrc.isShared ? recSrc.sourceId : '',
+      is_shared: recSrc.isShared,
+      record_source_ok: recSrc.ok,
+      health,
+      countToday: stat.count,
+      lastScan: stat.lastScan ? {
+        id: stat.lastScan.id,
+        resi: stat.lastScan.resi,
+        record_cam: stat.lastScan.record_cam || (recSrc.isShared ? recSrc.sourceId : c.id),
+        time: fmtLocal(stat.lastScan.scan_time_ms),
+        scan_time_ms: stat.lastScan.scan_time_ms,
+        repacked: String(stat.lastScan.note || '').includes('[REPACK')
+      } : null,
+      repackArmedUntil: armedUntil > now ? armedUntil : 0
+    };
+  });
+
+  res.json({
+    ok: true,
+    version: APP_VERSION,
+    serverTime: fmtLocal(now),
+    serverMs: now,
+    recording: recState,
+    totalToday: summary.totalToday,
+    cameras: cams,
+    recentEvents: recentEvents.slice(0, 15),
+    dupSettings: {
+      duplicate_check: cfg.duplicate_check !== false,
+      dup_debounce_sec: Number(cfg.dup_debounce_sec) || 5,
+      min_resi_length: Number(cfg.min_resi_length) || 5,
+      repack_keyword: String(cfg.repack_keyword || 'REPACK').trim().toUpperCase()
+    }
+  });
+});
+
+app.get('/exports/:filename', (req, res) => {
+  const safeName = path.basename(req.params.filename);
+  const { exportDir } = getRuntimePaths();
+  const fullPath = path.join(exportDir, safeName);
+  if (!fs.existsSync(fullPath)) return res.status(404).send('File export tidak ditemukan');
+  res.sendFile(fullPath);
+});
+
+app.get('/api/status', (req, res) => {
+  const { cfg, recordRoot, exportDir } = getRuntimePaths();
+  let hdd = { usedPct: null, freeGb: null, totalGb: null, path: recordRoot };
+  try {
+    const statTarget = fs.existsSync(recordRoot) ? recordRoot : path.parse(recordRoot).root;
+    const st = fs.statfsSync(statTarget);
+    const total = st.blocks * st.bsize;
+    const free = st.bavail * st.bsize;
+    hdd = {
+      path: recordRoot,
+      usedPct: Number(((1 - st.bavail / st.blocks) * 100).toFixed(1)),
+      freeGb: Number((free / 1024 / 1024 / 1024).toFixed(1)),
+      totalGb: Number((total / 1024 / 1024 / 1024).toFixed(1))
+    };
+  } catch {}
+
+  const recState = evaluateRecordingState(cfg, new Date());
+  const allCams = loadCameras();
+  const cams = allCams.map(c => {
+    const recSrc = resolveRecordSource(c, allCams);
+    const health = !c.enabled
+      ? { status: 'DISABLED', lastFileMs: null }
+      : !recState.shouldRecord
+        ? { status: recState.state === 'PAUSED' ? 'PAUSED' : 'STANDBY', lastFileMs: null }
+        : !recSrc.ok
+          ? { status: 'NO_PARENT', lastFileMs: null, sourceCam: recSrc.sourceId, error: recSrc.error }
+          : getCameraHealth(recSrc.sourceId, recordRoot);
+    return {
+      id: c.id, meja: c.meja, zona: c.zona, osd: c.osd || '', ip: c.ip || '',
+      prefix: c.prefix, enabled: c.enabled !== false,
+      record_from: recSrc.isShared ? recSrc.sourceId : '',
+      is_shared: recSrc.isShared,
+      record_source_ok: recSrc.ok,
+      health
+    };
+  });
+
+  res.json({
+    ok: true,
+    version: APP_VERSION,
+    dbEngine: store.engine,
+    serverTime: fmtLocal(Date.now()),
+    totalScans: store.countScans(),
+    recording: recState,
+    hdd,
+    storage: { record_root: recordRoot, export_dir: exportDir, max_usage_pct: cfg.max_usage_pct },
+    cameras: cams
+  });
+});
+
+function maskRtspUrl(url) {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  return s.replace(/^(rtsp:\/\/[^:/?#]+:)([^@/?#]+)(@)/i, '$1********$3');
+}
+
+function unmaskRtspUrl(newUrl, oldUrl) {
+  const s = String(newUrl || '').trim();
+  if (!s || !s.includes(':********@')) return s;
+  const m = String(oldUrl || '').match(/^rtsp:\/\/[^:/?#]+:([^@/?#]+)@/i);
+  if (!m) return s;
+  return s.replace(':********@', ':' + m[1] + '@');
+}
+
+function getActiveAdminPin() {
+  const cfg = loadSettings();
+  return String(cfg.admin_pin || '').trim();
+}
+
+function pinMatches(expected, provided) {
+  const a = Buffer.from(String(expected || ''), 'utf8');
+  const b = Buffer.from(String(provided || ''), 'utf8');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function requireAdmin(req, res, next) {
+  const expected = getActiveAdminPin();
+  if (!expected) return next();
+  const provided = String(req.headers['x-admin-pin'] || (req.query && req.query.pin) || '').trim();
+  if (pinMatches(expected, provided)) return next();
+  return res.status(401).json({ ok: false, authRequired: true, error: 'PIN Admin diperlukan atau salah.' });
+}
+
+app.get('/api/auth/status', (req, res) => {
+  const expected = getActiveAdminPin();
+  if (!expected) return res.json({ ok: true, pinEnabled: false, unlocked: true });
+  const provided = String(req.headers['x-admin-pin'] || '').trim();
+  res.json({ ok: true, pinEnabled: true, unlocked: pinMatches(expected, provided) });
+});
+
+app.post('/api/auth/verify', (req, res) => {
+  const expected = getActiveAdminPin();
+  if (!expected) return res.json({ ok: true, unlocked: true });
+  const provided = String((req.body && req.body.pin) || '').trim();
+  if (pinMatches(expected, provided)) return res.json({ ok: true, unlocked: true });
+  res.status(401).json({ ok: false, error: 'PIN Admin salah.' });
+});
+
+app.get('/api/config', requireAdmin, (req, res) => {
+  const settings = loadSettings();
+  const maskedSettings = { ...settings, admin_pin: settings.admin_pin ? '********' : '' };
+  const maskedCams = loadCameras().map(c => ({
+    ...c,
+    rtsp: maskRtspUrl(c.rtsp),
+    rtsp_sub: maskRtspUrl(c.rtsp_sub)
+  }));
+  res.json({
+    ok: true,
+    version: APP_VERSION,
+    platform: process.platform,
+    dbEngine: store.engine,
+    settings: maskedSettings,
+    recording: evaluateRecordingState(settings, new Date()),
+    cameras: maskedCams,
+    drives: listAvailableDrives()
+  });
+});
+
+app.post('/api/recording/control', requireAdmin, (req, res) => {
+  const reqMode = String((req.body && req.body.mode) || '').trim().toLowerCase();
+  if (!['auto', 'on', 'off'].includes(reqMode)) {
+    return res.status(400).json({ ok: false, error: 'Mode tidak valid (gunakan: on, off, atau auto)' });
+  }
+  const cur = loadSettings();
+  const next = { ...cur, recording_mode: reqMode };
+  try {
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+    const rec = evaluateRecordingState(next, new Date());
+    const msg = reqMode === 'off'
+      ? 'Rekaman DIHENTIKAN (Stop Manual). Recorder berhenti dalam ±5 detik.'
+      : reqMode === 'on'
+        ? 'Rekaman DIMULAI (Paksa Jalan / Override Jadwal). Recorder aktif dalam ±5 detik.'
+        : 'Mode dikembalikan ke Otomatis/Jadwal (' + rec.reason + ').';
+    broadcastEvent({ type: 'recording_change', recording: rec });
+    res.json({ ok: true, settings: next, recording: rec, message: msg });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal menyimpan kontrol rekaman: ' + err.message });
+  }
+});
+
+app.post('/api/storage/native-pick', requireAdmin, (req, res) => {
+  if (process.platform !== 'win32') {
+    return res.status(400).json({ ok: false, fallback: true, error: 'Dialog native hanya tersedia di Windows.' });
+  }
+  const initial = String((req.body && req.body.initial) || '').trim();
+  const resolvedInit = initial ? resolveDir(initial, __dirname) : __dirname;
+  const startDir = fs.existsSync(resolvedInit) ? resolvedInit.replace(/'/g, "''") : __dirname.replace(/'/g, "''");
+  const psScript = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$owner = New-Object System.Windows.Forms.Form',
+    '$owner.TopMost = $true',
+    '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
+    "$dlg.Description = 'Pilih atau Buat Folder Storage PackTrack'",
+    '$dlg.ShowNewFolderButton = $true',
+    `$dlg.SelectedPath = '${startDir}'`,
+    '$res = $dlg.ShowDialog($owner)',
+    '$owner.Dispose()',
+    "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.SelectedPath) }"
+  ].join('; ');
+
+  const { spawn } = require('child_process');
+  const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', psScript], { windowsHide: true });
+  let out = '';
+  let errOut = '';
+  child.stdout.on('data', d => { out += d.toString('utf8'); });
+  child.stderr.on('data', d => { errOut += d.toString('utf8'); });
+  child.on('close', () => {
+    const picked = out.trim().replace(/\\/g, '/');
+    if (picked) return res.json({ ok: true, path: picked });
+    if (errOut.trim()) return res.status(500).json({ ok: false, fallback: true, error: errOut.trim() });
+    res.json({ ok: true, cancelled: true });
+  });
+});
+
+app.get('/api/storage/browse', requireAdmin, (req, res) => {
+  const rawPath = String((req.query && req.query.path) || '').trim();
+  if (!rawPath) {
+    const drives = listAvailableDrives().map(d => ({
+      name: `${d.label} (${d.freeGb} GB bebas / ${d.totalGb} GB)`,
+      path: d.mount
+    }));
+    return res.json({ ok: true, mode: 'drives', current: '', parent: '', dirs: drives });
+  }
+
+  let target = resolveDir(rawPath, __dirname);
+  if (process.platform === 'win32' && /^[A-Za-z]:$/.test(target)) target += '\\';
+  try {
+    if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+      return res.status(400).json({ ok: false, error: 'Folder tidak ditemukan: ' + target });
+    }
+    const entries = fs.readdirSync(target, { withFileTypes: true });
+    const dirs = entries
+      .filter(e => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$') && e.name.toLowerCase() !== 'system volume information')
+      .map(e => ({
+        name: e.name,
+        path: path.join(target, e.name).replace(/\\/g, '/')
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+    const normCurrent = target.replace(/\\/g, '/');
+    const parsedParent = path.dirname(target);
+    const isRoot = parsedParent === target || (process.platform === 'win32' && /^[A-Za-z]:[\\/]?$/.test(target));
+    const parent = isRoot ? '' : parsedParent.replace(/\\/g, '/');
+
+    res.json({ ok: true, mode: 'dir', current: normCurrent, parent, dirs });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: 'Tidak bisa membuka folder: ' + err.message });
+  }
+});
+
+app.post('/api/storage/test', requireAdmin, (req, res) => {
+  const rawPath = String((req.body && req.body.path) || '').trim();
+  if (!rawPath) return res.status(400).json({ ok: false, error: 'Path storage tidak boleh kosong' });
+  const resolved = resolveDir(rawPath, DEFAULT_SETTINGS.record_root);
+  try {
+    fs.mkdirSync(resolved, { recursive: true });
+    const probe = path.join(resolved, '.packtrack_write_test');
+    fs.writeFileSync(probe, 'ok');
+    fs.unlinkSync(probe);
+    let freeGb = null, totalGb = null, usedPct = null;
+    try {
+      const st = fs.statfsSync(resolved);
+      totalGb = Number(((st.blocks * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
+      freeGb = Number(((st.bavail * st.bsize) / 1024 / 1024 / 1024).toFixed(1));
+      usedPct = Number(((1 - st.bavail / st.blocks) * 100).toFixed(1));
+    } catch {}
+    res.json({ ok: true, resolved, freeGb, totalGb, usedPct });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: 'Gagal membuat/menulis folder: ' + err.message });
+  }
+});
+
+app.post('/api/config/settings', requireAdmin, (req, res) => {
+  const body = req.body || {};
+  const cur = loadSettings();
+  const nextPin = body.admin_pin !== undefined
+    ? (String(body.admin_pin).trim() === '********' ? String(cur.admin_pin || '') : String(body.admin_pin).trim())
+    : String(cur.admin_pin || '');
+  const next = {
+    port: Number(body.port) || cur.port || 3000,
+    record_root: String(body.record_root || cur.record_root).trim().replace(/\\/g, '/'),
+    export_dir: String(body.export_dir || cur.export_dir || './exports').trim().replace(/\\/g, '/'),
+    segment_minutes: Math.min(60, Math.max(5, Number(body.segment_minutes) || cur.segment_minutes || 15)),
+    max_usage_pct: Math.min(95, Math.max(50, Number(body.max_usage_pct) || cur.max_usage_pct || 85)),
+    target_usage_pct: Math.min(93, Math.max(40, Number(body.target_usage_pct) || cur.target_usage_pct || 80)),
+    watermark_font: String(body.watermark_font || cur.watermark_font).trim().replace(/\\/g, '/'),
+    recording_mode: ['auto', 'on', 'off'].includes(body.recording_mode) ? body.recording_mode : (cur.recording_mode || 'auto'),
+    schedule_enabled: body.schedule_enabled !== undefined ? Boolean(body.schedule_enabled) : Boolean(cur.schedule_enabled),
+    schedule_start: normalizeTimeStr(body.schedule_start !== undefined ? body.schedule_start : cur.schedule_start, '08:00'),
+    schedule_end: normalizeTimeStr(body.schedule_end !== undefined ? body.schedule_end : cur.schedule_end, '17:30'),
+    schedule_days: body.schedule_days !== undefined ? normalizeDays(body.schedule_days) : normalizeDays(cur.schedule_days),
+    duplicate_check: body.duplicate_check !== undefined ? Boolean(body.duplicate_check) : (cur.duplicate_check !== false),
+    dup_debounce_sec: Math.min(30, Math.max(0, Number(body.dup_debounce_sec !== undefined ? body.dup_debounce_sec : cur.dup_debounce_sec) || 0)),
+    min_resi_length: Math.min(30, Math.max(1, Number(body.min_resi_length !== undefined ? body.min_resi_length : cur.min_resi_length) || 5)),
+    repack_keyword: String(body.repack_keyword !== undefined ? body.repack_keyword : (cur.repack_keyword || 'REPACK')).trim().toUpperCase() || 'REPACK',
+    export_retention_days: Math.min(365, Math.max(1, Number(body.export_retention_days !== undefined ? body.export_retention_days : cur.export_retention_days) || 30)),
+    admin_pin: nextPin
+  };
+  if (next.target_usage_pct >= next.max_usage_pct) next.target_usage_pct = next.max_usage_pct - 5;
+
+  const recAbs = resolveDir(next.record_root, DEFAULT_SETTINGS.record_root);
+  const expAbs = resolveDir(next.export_dir, './exports');
+  try {
+    fs.mkdirSync(recAbs, { recursive: true });
+    fs.mkdirSync(expAbs, { recursive: true });
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+    const rec = evaluateRecordingState(next, new Date());
+    broadcastEvent({ type: 'recording_change', recording: rec });
+    res.json({
+      ok: true,
+      settings: next,
+      recording: rec,
+      portChanged: next.port !== PORT,
+      message: 'Tersimpan! Recorder & Cleanup otomatis menerapkan pengaturan baru dalam ±5 detik (' + rec.reason + ').'
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: 'Gagal menyimpan storage/settings: ' + err.message });
+  }
+});
+
+app.post('/api/config/cameras', requireAdmin, (req, res) => {
+  const list = req.body && req.body.cameras;
+  if (!Array.isArray(list) || list.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Daftar kamera tidak boleh kosong' });
+  }
+  const existingMap = new Map(loadCameras().map(c => [c.id, c]));
+  const cleaned = list.map((c, idx) => {
+    const id = String(c.id || `CAM-${String(idx + 1).padStart(2, '0')}`).trim();
+    const prev = existingMap.get(id) || {};
+    return {
+      id,
+      meja: String(c.meja || 'Meja 1').trim(),
+      zona: String(c.zona || '').trim(),
+      osd: String(c.osd || '').trim(),
+      brand: String(c.brand || 'hikvision').trim(),
+      ip: String(c.ip || '').trim(),
+      port_poe: Number(c.port_poe) || (idx + 1),
+      prefix: String(c.prefix || '').trim(),
+      record_from: String(c.record_from || '').trim(),
+      enabled: c.enabled !== false,
+      rtsp: unmaskRtspUrl(c.rtsp, prev.rtsp),
+      rtsp_sub: unmaskRtspUrl(c.rtsp_sub, prev.rtsp_sub)
+    };
+  });
+
+  const seenIds = new Set();
+  for (const c of cleaned) {
+    if (!c.id) return res.status(400).json({ ok: false, error: 'ID kamera/pos tidak boleh kosong.' });
+    if (seenIds.has(c.id)) return res.status(400).json({ ok: false, error: `ID ganda terdeteksi: ${c.id}. Setiap pos wajib punya ID unik.` });
+    seenIds.add(c.id);
+  }
+  for (const c of cleaned) {
+    if (c.record_from) {
+      if (c.record_from === c.id) {
+        return res.status(400).json({ ok: false, error: `${c.id}: Sumber Video tidak boleh menunjuk ke dirinya sendiri.` });
+      }
+      const src = resolveRecordSource(c, cleaned);
+      if (!src.sourceId || !seenIds.has(src.sourceId)) {
+        return res.status(400).json({ ok: false, error: `${c.id}: Sumber Video "${c.record_from}" tidak ditemukan di daftar kamera.` });
+      }
+      if (!src.ok && c.enabled) {
+        return res.status(400).json({ ok: false, error: `${c.id}: ${src.error}` });
+      }
+    } else if (c.enabled && !c.rtsp) {
+      return res.status(400).json({ ok: false, error: `${c.id}: URL RTSP wajib diisi jika memilih "Rekam sendiri" dan pos Aktif.` });
+    }
+  }
+
+  try {
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(cleaned, null, 2), 'utf8');
+    const physCnt = cleaned.filter(c => c.enabled && !c.record_from).length;
+    const shareCnt = cleaned.filter(c => c.enabled && c.record_from).length;
+    res.json({
+      ok: true,
+      count: cleaned.length,
+      message: `cameras.json tersimpan! (${physCnt} kamera fisik RTSP + ${shareCnt} pos sharing). Recorder otomatis sync dalam ±5 detik.`
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal menulis cameras.json: ' + err.message });
+  }
+});
+
+app.post('/api/scan', (req, res) => {
+  const { raw, resi: directResi, cam_id: directCam, scan_mode = 'start', repack = false } = req.body || {};
+  const cameras = loadCameras();
+  let cam = null;
+  let resi = '';
+
+  if (raw) {
+    const cleanRaw = String(raw).trim();
+    cam = cameras.find(c => c.enabled !== false && c.prefix && cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()))
+      || cameras.find(c => c.prefix && cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()));
+    if (!cam) {
+      broadcastEvent({ type: 'invalid', resi: cleanRaw, cam_id: '-', meja: 'Unknown', zona: '', error: `Prefix tidak dikenali: ${cleanRaw}` });
+      return res.status(400).json({ ok: false, invalid: true, error: `Prefix tidak dikenali: ${cleanRaw}` });
+    }
+    resi = cleanRaw.slice(cam.prefix.length).trim();
+  } else if (directResi && directCam) {
+    cam = cameras.find(c => c.id === directCam);
+    if (!cam) return res.status(400).json({ ok: false, error: `Kamera tidak ditemukan: ${directCam}` });
+    resi = String(directResi).trim();
+  }
+
+  if (!resi) return res.status(400).json({ ok: false, error: 'Nomor resi kosong' });
+
+  const recSrc = resolveRecordSource(cam, cameras);
+  const recordCam = recSrc.sourceId || cam.id;
+  const curLok = formatLokasi(cam.meja, cam.zona);
+  const cfg = loadSettings();
+  const now = Date.now();
+  const modeVal = scan_mode === 'end' ? 'end' : 'start';
+  const repackKw = String(cfg.repack_keyword || 'REPACK').trim().toUpperCase() || 'REPACK';
+
+  // 1. Pemicu Mode RE-PACK (scan barcode bertuliskan REPACK -> aktif 30 detik di kamera ini)
+  if (resi.toUpperCase() === repackKw) {
+    const expiresAt = now + 30000;
+    repackArmed.set(cam.id, expiresAt);
+    broadcastEvent({
+      type: 'repack_armed',
+      resi: repackKw,
+      cam_id: cam.id,
+      meja: cam.meja,
+      zona: cam.zona || '',
+      expiresAt
+    });
+    return res.json({
+      ok: true,
+      armed_repack: true,
+      cam_id: cam.id,
+      meja: cam.meja,
+      zona: cam.zona || '',
+      expires_sec: 30,
+      time: fmtLocal(now),
+      message: `Mode RE-PACK aktif 30 detik di ${cam.id} (${curLok}). Silakan scan resi untuk packing ulang.`
+    });
+  }
+
+  // 2. Filter panjang minimal resi (cegah salah tembak kode pendek / noise)
+  const minLen = Math.max(1, Number(cfg.min_resi_length) || 5);
+  if (resi.length < minLen) {
+    const errMsg = `Kode terlalu pendek (${resi.length} karakter, min. ${minLen}) di ${curLok} (${cam.id}): "${resi}"`;
+    broadcastEvent({
+      type: 'invalid',
+      resi,
+      cam_id: cam.id,
+      meja: cam.meja,
+      zona: cam.zona || '',
+      error: errMsg
+    });
+    return res.status(400).json({ ok: false, invalid: true, error: errMsg });
+  }
+
+  // Cek apakah kamera sedang dalam mode RE-PACK aktif
+  const armedUntil = repackArmed.get(cam.id) || 0;
+  const isRepack = Boolean(repack) || armedUntil > now;
+  if (armedUntil > 0) repackArmed.delete(cam.id);
+
+  // 3. Cek Anti-Duplikat di Database
+  if (cfg.duplicate_check !== false) {
+    const existing = store.findLatestByResi(resi);
+    if (existing) {
+      const debounceMs = Math.max(0, Number(cfg.dup_debounce_sec) || 0) * 1000;
+
+      // Lapis 1: Double-trigger sangat cepat di kamera yang sama -> abaikan halus tanpa alarm merah
+      if (!isRepack && existing.cam_id === cam.id && (now - existing.scan_time_ms) <= debounceMs) {
+        return res.json({
+          ok: true,
+          ignored: true,
+          debounce: true,
+          id: existing.id,
+          resi: existing.resi,
+          cam_id: cam.id,
+          meja: cam.meja,
+          zona: cam.zona || '',
+          time: fmtLocal(existing.scan_time_ms),
+          message: `Double-scan cepat diabaikan (${existing.resi} sudah tercatat barusan di ${curLok})`
+        });
+      }
+
+      // Lapis 3: Sengaja Packing Ulang (Mode RE-PACK) -> perbarui timestamp & kamera, simpan jejak lama di catatan
+      if (isRepack) {
+        const prevTime = fmtLocal(existing.scan_time_ms);
+        const prevLok = formatLokasi(existing.meja, existing.zona);
+        const prevVid = existing.record_cam || existing.cam_id;
+        const prevTag = prevVid !== existing.cam_id ? ` [vid: ${prevVid}]` : '';
+        const trail = `[REPACK ${fmtLocal(now)} | Sebelumnya: ${existing.cam_id}${prevTag} (${prevLok}) @ ${prevTime}]`;
+        const nextNote = existing.note ? `${existing.note}\n${trail}` : trail;
+        if (existing.export_file) {
+          const { exportDir } = getRuntimePaths();
+          const oldExp = path.join(exportDir, path.basename(existing.export_file));
+          try { if (fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch {}
+        }
+        store.repackUpdateScan(existing.id, {
+          cam_id: cam.id,
+          record_cam: recordCam,
+          meja: cam.meja,
+          zona: cam.zona || '',
+          scan_time_ms: now,
+          scan_mode: modeVal,
+          note: nextNote.slice(0, 1000)
+        });
+        broadcastEvent({
+          type: 'repack_ok',
+          id: existing.id,
+          resi: existing.resi,
+          cam_id: cam.id,
+          record_cam: recordCam,
+          meja: cam.meja,
+          zona: cam.zona || '',
+          prev_cam: existing.cam_id,
+          prev_meja: existing.meja,
+          prev_zona: existing.zona || '',
+          prev_time: prevTime
+        });
+        const vidNote = recordCam !== cam.id ? ` [vid: ${recordCam}]` : '';
+        return res.json({
+          ok: true,
+          repacked: true,
+          id: existing.id,
+          resi: existing.resi,
+          cam_id: cam.id,
+          record_cam: recordCam,
+          meja: cam.meja,
+          zona: cam.zona || '',
+          time: fmtLocal(now),
+          message: `RE-PACK tersimpan! Video diarahkan ke ${cam.id}${vidNote} (${curLok}) @ ${fmtLocal(now)}`
+        });
+      }
+
+      // Lapis 2: Duplikat Tegas -> TOLAK (HTTP 409) & bunyikan peringatan di Layar TV / Scanner!
+      const prevTime = fmtLocal(existing.scan_time_ms);
+      const prevLok = formatLokasi(existing.meja, existing.zona);
+      const errMsg = `DUPLIKAT! Resi ${existing.resi} di ${curLok} (${cam.id}) sudah pernah di-scan di ${prevLok} (${existing.cam_id}) pada ${prevTime}`;
+      broadcastEvent({
+        type: 'duplicate',
+        resi: existing.resi,
+        cam_id: cam.id,
+        meja: cam.meja,
+        zona: cam.zona || '',
+        existing: {
+          id: existing.id,
+          cam_id: existing.cam_id,
+          meja: existing.meja,
+          zona: existing.zona || '',
+          time: prevTime
+        }
+      });
+      return res.status(409).json({
+        ok: false,
+        duplicate: true,
+        error: errMsg,
+        existing: {
+          id: existing.id,
+          resi: existing.resi,
+          cam_id: existing.cam_id,
+          meja: existing.meja,
+          zona: existing.zona || '',
+          time: prevTime
+        }
+      });
+    }
+  }
+
+  // 4. Simpan Scan Baru Normal
+  const newId = store.insertScan({
+    resi,
+    cam_id: cam.id,
+    record_cam: recordCam,
+    meja: cam.meja,
+    zona: cam.zona || '',
+    scan_time_ms: now,
+    scan_mode: modeVal
+  });
+
+  broadcastEvent({
+    type: 'ok',
+    id: newId,
+    resi,
+    cam_id: cam.id,
+    record_cam: recordCam,
+    meja: cam.meja,
+    zona: cam.zona || ''
+  });
+
+  res.json({
+    ok: true, id: newId, resi,
+    cam_id: cam.id, record_cam: recordCam, meja: cam.meja, zona: cam.zona || '',
+    time: fmtLocal(now)
+  });
+});
+
+app.get('/api/search', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const status = String(req.query.status || '').trim();
+  const rows = store.searchScans(q, status);
+  res.json(rows.map(r => ({ ...r, time_text: fmtLocal(r.scan_time_ms) })));
+});
+
+app.patch('/api/scans/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const { status, note } = req.body || {};
+  const allowed = ['packed', 'komplain', 'banding_proses', 'menang', 'kalah'];
+  const row = store.getScanById(id);
+  if (!row) return res.status(404).json({ ok: false, error: 'Data tidak ditemukan' });
+
+  const nextStatus = allowed.includes(status) ? status : row.status;
+  const nextNote = note !== undefined ? String(note).slice(0, 1000) : row.note;
+  store.updateScan(id, nextStatus, nextNote);
+  res.json({ ok: true, id, status: nextStatus, note: nextNote });
+});
+
+app.delete('/api/scans/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const row = store.getScanById(id);
+  if (!row) return res.status(404).json({ ok: false, error: 'Data tidak ditemukan' });
+  if (row.export_file) {
+    const { exportDir } = getRuntimePaths();
+    const expPath = path.join(exportDir, path.basename(row.export_file));
+    try { if (fs.existsSync(expPath)) fs.unlinkSync(expPath); } catch {}
+  }
+  store.deleteScan(id);
+  res.json({ ok: true, id });
+});
+
+app.get('/api/export-csv', requireAdmin, (req, res) => {
+  const rows = store.allScansForCsv();
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = ['ID,Resi,Kamera,Meja,Zona,WaktuScan,Mode,Status,Catatan,FileExport,SumberRekam'];
+  for (const r of rows) {
+    lines.push([r.id, r.resi, r.cam_id, r.meja, r.zona, fmtLocal(r.scan_time_ms), r.scan_mode, r.status, r.note, r.export_file, r.record_cam || r.cam_id].map(esc).join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="rekap_resi_packtrack.csv"');
+  res.send('\uFEFF' + lines.join('\r\n'));
+});
+
+app.post('/api/backup', requireAdmin, (req, res) => {
+  try {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+    const destDir = path.join(DATA_DIR, 'backups', 'manual_' + stamp);
+    fs.mkdirSync(destDir, { recursive: true });
+    let count = 0;
+    for (const src of [
+      path.join(DATA_DIR, 'packtrack.db'),
+      path.join(DATA_DIR, 'packtrack_scans.json'),
+      SETTINGS_PATH,
+      CONFIG_PATH
+    ]) {
+      if (fs.existsSync(src)) {
+        fs.copyFileSync(src, path.join(destDir, path.basename(src)));
+        count++;
+      }
+    }
+    res.json({ ok: true, dir: destDir.replace(/\\/g, '/'), count, message: `Backup ${count} file berhasil disimpan ke ${destDir.replace(/\\/g, '/')}` });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal membuat backup: ' + err.message });
+  }
+});
+
+const activeExports = new Set();
+const MAX_CONCURRENT_EXPORTS = 2;
+
+app.post('/api/export', requireAdmin, (req, res) => {
+  const t0 = Date.now();
+  const { recordRoot, exportDir, segmentMs, fontPath } = getRuntimePaths();
+  fs.mkdirSync(exportDir, { recursive: true });
+
+  const { scan_id, pre_sec, post_sec, mode = 'wm_fast' } = req.body || {};
+  const exportMode = ['wm_fast', 'wm_720', 'copy'].includes(mode) ? mode : 'wm_fast';
+  const row = store.getScanById(Number(scan_id));
+  if (!row) return res.status(404).json({ ok: false, error: 'Data scan tidak ditemukan' });
+
+  const pre = Math.max(0, Math.min(300, Number.isFinite(Number(pre_sec)) ? Number(pre_sec) : (row.scan_mode === 'end' ? 90 : 5)));
+  const post = Math.max(1, Math.min(600, Number.isFinite(Number(post_sec)) ? Number(post_sec) : (row.scan_mode === 'end' ? 10 : 90)));
+  const startMs = row.scan_time_ms - pre * 1000;
+  const endMs = row.scan_time_ms + post * 1000;
+
+  const allCamsExp = loadCameras();
+  const camCfgExp = allCamsExp.find(c => c.id === row.cam_id);
+  const recSrcExp = camCfgExp ? resolveRecordSource(camCfgExp, allCamsExp) : null;
+  const recTarget = String(row.record_cam || '').trim()
+    || (recSrcExp ? recSrcExp.sourceId : '')
+    || row.cam_id;
+
+  const camDir = path.join(recordRoot, recTarget);
+  if (!fs.existsSync(camDir)) return res.status(404).json({ ok: false, error: `Folder rekaman ${camDir} belum ada (sumber video: ${recTarget})` });
+
+  const segments = fs.readdirSync(camDir)
+    .filter(f => f.endsWith('.mkv'))
+    .map(f => ({ file: path.join(camDir, f), startMs: parseFilenameTimeMs(f) }))
+    .filter(seg => seg.startMs !== null)
+    .sort((a, b) => a.startMs - b.startMs);
+
+  const overlapping = [];
+  for (let i = 0; i < segments.length; i++) {
+    const segStart = segments[i].startMs;
+    const segEnd = i + 1 < segments.length ? segments[i + 1].startMs : segStart + segmentMs;
+    if (segStart <= endMs && segEnd >= startMs) overlapping.push(segments[i]);
+  }
+  if (overlapping.length === 0) {
+    return res.status(404).json({ ok: false, error: 'File rekaman pada jam tersebut tidak ditemukan (mungkin sudah terhapus FIFO)' });
+  }
+
+  const safeResi = row.resi.replace(/[^a-zA-Z0-9_-]/g, '') || 'RESI';
+  const suffix = exportMode === 'copy' ? '_raw' : exportMode === 'wm_720' ? '_720p' : '';
+  const outName = `${safeResi}_${row.cam_id}_${row.id}${suffix}.mp4`;
+  const outPath = path.join(exportDir, outName);
+
+  if (activeExports.has(outPath)) {
+    return res.status(409).json({ ok: false, error: 'Export untuk resi ini sedang diproses. Tunggu beberapa detik.' });
+  }
+  if (activeExports.size >= MAX_CONCURRENT_EXPORTS) {
+    return res.status(429).json({ ok: false, error: `Server sedang memproses ${activeExports.size} export bersamaan. Coba lagi sebentar.` });
+  }
+  activeExports.add(outPath);
+
+  const seekSec = Math.max(0, (startMs - overlapping[0].startMs) / 1000);
+  const durSec = Math.max(3, (endMs - startMs) / 1000);
+
+  // Fast input seeking (-ss SEBELUM -i untuk 1 file, atau inpoint di concat untuk multi-file)
+  const inputArgs = [];
+  let listPath = null;
+  if (overlapping.length === 1) {
+    if (seekSec > 0) inputArgs.push('-ss', seekSec.toFixed(3));
+    inputArgs.push('-i', overlapping[0].file);
+  } else {
+    listPath = path.join(EXPORT_DIR_SAFE(exportDir), `concat_${row.id}_${Date.now()}.txt`);
+    const lines = [];
+    overlapping.forEach((seg, idx) => {
+      lines.push(`file '${seg.file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
+      if (idx === 0 && seekSec > 0) lines.push(`inpoint ${seekSec.toFixed(3)}`);
+    });
+    fs.writeFileSync(listPath, lines.join('\n'), 'utf8');
+    inputArgs.push('-f', 'concat', '-safe', '0', '-i', listPath);
+  }
+
+  let encodeArgs;
+  if (exportMode === 'copy') {
+    // Instan 1-2 detik (tanpa re-encode video, audio tetap AAC agar valid di MP4)
+    encodeArgs = [
+      '-map', '0:v:0',
+      '-map', '0:a:0?',
+      '-c:v', 'copy',
+      '-c:a', 'aac', '-b:a', '64k',
+      '-movflags', '+faststart'
+    ];
+  } else {
+    const fontEsc = fontPath.replace(/\\/g, '/').replace(/:/g, '\\:');
+    const recWmTag = recTarget !== row.cam_id ? ` [vid: ${recTarget}]` : '';
+    const wmLok = formatLokasi(row.meja, row.zona);
+    const wmText = escapeDrawtext(`RESI: ${row.resi} | ${row.cam_id}${recWmTag} (${wmLok}) | SCAN: ${fmtLocal(row.scan_time_ms)}`);
+    const fontSize = exportMode === 'wm_720' ? 20 : 24;
+    const drawtext = `drawtext=fontfile='${fontEsc}':text='${wmText}':x=18:y=18:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=8`;
+    const vf = exportMode === 'wm_720' ? `scale=1280:-2,${drawtext}` : drawtext;
+    encodeArgs = [
+      '-map', '0:v:0',
+      '-map', '0:a:0?',
+      '-vf', vf,
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-threads', '0',
+      '-c:a', 'aac', '-b:a', '64k',
+      '-movflags', '+faststart'
+    ];
+  }
+
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    ...inputArgs,
+    '-t', durSec.toFixed(3),
+    ...encodeArgs,
+    outPath
+  ];
+
+  const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  let errLog = '';
+  ff.stderr.on('data', d => { errLog += d.toString(); });
+  ff.on('close', code => {
+    activeExports.delete(outPath);
+    if (listPath) { try { fs.unlinkSync(listPath); } catch {} }
+    if (code !== 0) {
+      return res.status(500).json({ ok: false, error: 'Gagal export FFmpeg', detail: errLog.slice(-600) });
+    }
+    const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(1));
+    store.setExportFile(row.id, outName);
+    res.json({ ok: true, url: `/exports/${outName}`, filename: outName, mode: exportMode, record_cam: recTarget, elapsedSec });
+  });
+});
+
+function EXPORT_DIR_SAFE(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`PackTrack Server ${APP_VERSION} aktif: http://0.0.0.0:${PORT} (DB: ${store.engine} | Admin: /admin.html | TV Display: /display.html | Scanner: /scanner.html)`);
+});

@@ -1,0 +1,19 @@
+# Folder yang diminta
+.bat installer & manual/
+cctv_records/
+exports/
+records/
+
+# Dependensi & runtime data
+node_modules/
+data/
+logs/
+
+# Konfigurasi lokal & kredensial (berisi password RTSP, PIN Admin, path lokal)
+config/*.json
+
+# File sistem & sementara
+*.mkv
+*.mp4
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PackTrack Admin v10 — Cari Resi, Pos, Storage &amp; Kamera</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; background: #f3f4f6; color: #181d25; font-size: 13px; }
+    .top { background: #111827; color: #fff; padding: 9px 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .top h1 { margin: 0; font-size: 15px; }
+    .pill { font-size: 11.5px; background: #1f2937; border: 1px solid #374151; padding: 3px 8px; border-radius: 3px; font-family: Consolas, monospace; }
+    .tabs { background: #fff; border-bottom: 1px solid #d0d5dd; padding: 0 16px; display: flex; gap: 4px; flex-wrap: wrap; }
+    .tab-btn { border: none; border-bottom: 3px solid transparent; background: transparent; padding: 9px 13px; font-weight: 600; font-size: 12.8px; color: #4b5563; cursor: pointer; border-radius: 0; }
+    .tab-btn.active { color: #1d4ed8; border-bottom-color: #1d4ed8; }
+    .pane { display: none; padding: 12px 16px 28px; }
+    .pane.active { display: block; }
+    .wrap { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .card { background: #fff; border: 1px solid #d0d5dd; border-radius: 5px; overflow: hidden; margin-bottom: 12px; }
+    .ch { background: #f9fafb; border-bottom: 1px solid #e5e7eb; padding: 8px 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .cb { padding: 12px; }
+    input, select, textarea, button { font-family: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid #d0d5dd; border-radius: 4px; }
+    button { background: #fff; cursor: pointer; }
+    button:hover { background: #f9fafb; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.pri { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    button.pri:hover { background: #1e40af; }
+    button.ok { background: #15803d; color: #fff; border-color: #15803d; }
+    button.del { color: #b91c1c; border-color: #fca5a5; }
+    button.del:hover { background: #fef2f2; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
+    th { background: #f9fafb; position: sticky; top: 0; }
+    tr.sel { background: #eff6ff; }
+    tbody tr:hover { background: #f9fafb; cursor: pointer; }
+    .cams { display: flex; flex-wrap: wrap; gap: 5px; }
+    .cam-chip { font-size: 11px; padding: 2px 6px; border-radius: 3px; font-family: Consolas, monospace; border: 1px solid #d1d5db; }
+    .rec { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+    .std { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+    .bad { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    .off { background: #f3f4f6; color: #6b7280; border-color: #d1d5db; }
+    .pill.on { background: #14532d; border-color: #22c55e; color: #dcfce7; }
+    .pill.std { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
+    .pill.stop { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .ver-badge { display: inline-block; font-size: 10.5px; font-weight: 700; font-family: Consolas, monospace; padding: 2px 6px; border-radius: 3px; background: #1d4ed8; color: #fff; vertical-align: middle; margin-left: 6px; letter-spacing: 0.3px; }
+    .ver-badge.warn { background: #b91c1c; }
+    .src-tag { display: inline-block; font-size: 10px; font-weight: 600; font-family: Consolas, monospace; padding: 1px 5px; border-radius: 3px; background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; margin-left: 4px; }
+    .rec-banner { padding: 10px 12px; border-radius: 5px; border: 1px solid #d0d5dd; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .rec-banner.on { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
+    .rec-banner.std { background: #fffbeb; border-color: #fde68a; color: #78350f; }
+    .rec-banner.stop { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
+    .day-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .day-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid #d0d5dd; border-radius: 4px; background: #f9fafb; cursor: pointer; font-size: 12px; user-select: none; }
+    .day-chip input { margin: 0; padding: 0; }
+    button.btn-stop { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+    button.btn-stop:hover { background: #991b1b; }
+    .st { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 3px; border: 1px solid transparent; }
+    .st-packed { background: #f3f4f6; color: #374151; border-color: #d1d5db; }
+    .st-komplain { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    .st-banding_proses { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+    .st-menang { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+    .st-kalah { background: #fce7f3; color: #9d174d; border-color: #fbcfe8; }
+    .drive-card { border: 1px solid #d0d5dd; border-radius: 5px; padding: 10px; background: #f9fafb; }
+    .drive-card.active { border-color: #1d4ed8; background: #eff6ff; }
+    .bar { height: 7px; background: #e5e7eb; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+    .bar-fill { height: 100%; background: #2563eb; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .field label { font-size: 11.5px; font-weight: 600; color: #374151; }
+    .msg { padding: 8px 10px; border-radius: 4px; font-size: 12.5px; margin-top: 8px; display: none; }
+    .msg.ok { display: block; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .msg.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: none; align-items: center; justify-content: center; z-index: 999; padding: 14px; }
+    .modal-bg.open { display: flex; }
+    .modal-card { background: #fff; border: 1px solid #d0d5dd; border-radius: 6px; width: 100%; max-width: 560px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
+    .folder-list { border: 1px solid #e5e7eb; border-radius: 4px; max-height: 260px; overflow-y: auto; background: #fff; }
+    .folder-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #f3f4f6; cursor: pointer; font-size: 12.5px; }
+    .folder-row:last-child { border-bottom: none; }
+    .folder-row:hover { background: #eff6ff; }
+    @media (max-width: 900px) { .wrap, .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <h1>PackTrack Admin Lokal <span class="ver-badge" id="verBadge" title="Versi UI">v10</span></h1>
+    <span class="pill" id="recStatePill">Rekam: --</span>
+    <span class="pill" id="hddInfo">HDD: --</span>
+    <span class="pill" id="scanTotal">Scan: --</span>
+    <span class="pill" id="srvTime">--</span>
+    <span style="margin-left:auto; display:flex; gap:10px; align-items:center;">
+      <a href="/display.html" target="_blank" style="color:#fde68a; font-size:12px; font-weight:600;">Buka Layar TV (/display.html)</a>
+      <a href="/scanner.html" target="_blank" style="color:#93c5fd; font-size:12px;">Scanner Meja</a>
+      <a href="#" onclick="downloadCsvWithPin(event)" style="color:#86efac; font-size:12px;">Download CSV</a>
+      <button id="btnLockAdmin" onclick="lockAdminSession()" style="display:none; font-size:11.5px; padding:3px 8px; background:#374151; color:#fff; border-color:#4b5563;">Kunci Admin</button>
+    </span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tb-resi" onclick="switchTab('resi')">1. Cari Resi &amp; Export MP4</button>
+    <button class="tab-btn" id="tb-storage" onclick="switchTab('storage')">2. Storage, Start/Stop &amp; Jadwal</button>
+    <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">3. Pengaturan Meja &amp; Kamera</button>
+  </div>
+
+  <!-- TAB 1: RESI & EXPORT -->
+  <div class="pane active" id="pane-resi">
+    <div class="card">
+      <div class="cb" style="padding:8px 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong>Status Kamera:</strong>
+        <div class="cams" id="camHealth"></div>
+        <div style="margin-left:auto; display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+          <button class="ok" style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('on')" title="Paksa mulai rekaman sekarang">Start</button>
+          <button class="btn-stop" style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('off')" title="Hentikan rekaman manual">Stop</button>
+          <button style="font-size:11.5px; padding:4px 8px;" onclick="setRecordingMode('auto')" title="Kembalikan ke jadwal operasional otomatis">Otomatis</button>
+          <button onclick="loadStatus(); loadScans();" style="font-size:11.5px; padding:4px 8px;">Refresh</button>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="card">
+        <div class="ch">
+          <span>Daftar Resi Tersimpan</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()" onkeydown="if(event.key==='Enter') loadScans()">
+            <select id="fStatus" onchange="loadScans()">
+              <option value="">Semua Status</option>
+              <option value="packed">Packed</option>
+              <option value="komplain">Komplain</option>
+              <option value="banding_proses">Banding Proses</option>
+              <option value="menang">Menang</option>
+              <option value="kalah">Kalah</option>
+            </select>
+          </div>
+        </div>
+        <div style="max-height:540px; overflow-y:auto;">
+          <table>
+            <thead><tr><th>Waktu Scan</th><th>No Resi</th><th>Cam / Meja</th><th>Status</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ch"><span>Bukti Video MP4 &amp; Status Kasus</span></div>
+        <div class="cb" id="detailBox"><em>Klik salah satu resi di tabel sebelah kiri.</em></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: PENGATURAN STORAGE, START/STOP & JADWAL -->
+  <div class="pane" id="pane-storage">
+    <div class="card">
+      <div class="ch">
+        <span>Kontrol Rekaman (Start / Stop) &amp; Jadwal Jam Operasional</span>
+        <span style="font-size:11.5px; font-weight:400; color:#525d6d;">Otomatis diterapkan ke recorder.js dalam ±5 detik</span>
+      </div>
+      <div class="cb">
+        <div id="recBanner" class="rec-banner on">
+          <div>
+            <strong id="recBannerTitle">Memuat status rekaman...</strong><br>
+            <span id="recBannerSub" style="font-size:12px;">--</span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="btnRecOn" class="ok" onclick="setRecordingMode('on')">&#9654; Start Rekaman (Paksa Jalan)</button>
+            <button id="btnRecOff" class="btn-stop" onclick="setRecordingMode('off')">&#9632; Stop / Pause Rekaman</button>
+            <button id="btnRecAuto" class="pri" onclick="setRecordingMode('auto')">&#8635; Otomatis (Ikuti Jadwal)</button>
+          </div>
+        </div>
+
+        <div style="border:1px solid #e5e7eb; border-radius:5px; padding:10px 12px; background:#f9fafb;">
+          <label style="display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; margin-bottom:10px;">
+            <input type="checkbox" id="setSchedEn" onchange="toggleSchedInputs()">
+            <span>Aktifkan Jadwal Jam Operasional Otomatis (hemat HDD di luar jam kerja &amp; hari libur)</span>
+          </label>
+          <div id="schedFieldsWrap" class="grid-3">
+            <div class="field" style="margin-bottom:0;">
+              <label>Jam Mulai Rekam (WIB / Jam PC)</label>
+              <input id="setSchedStart" type="time" value="08:00">
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label>Jam Selesai Rekam</label>
+              <input id="setSchedEnd" type="time" value="17:30">
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label>Hari Operasional Aktif</label>
+              <div class="day-row" id="schedDaysRow">
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="1" checked> Sen</label>
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="2" checked> Sel</label>
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="3" checked> Rab</label>
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="4" checked> Kam</label>
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="5" checked> Jum</label>
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="6" checked> Sab</label>
+                <label class="day-chip"><input type="checkbox" class="sched-day" value="0"> Min</label>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button class="pri" onclick="saveStorageSettings('schedMsg')">Simpan Jadwal Operasional</button>
+            <span style="font-size:11.5px; color:#525d6d;">Tip: Mendukung shift malam (mis. 22:00 s/d 06:00). Saat lembur di luar jadwal, klik <strong>Start Rekaman (Paksa Jalan)</strong>, lalu kembalikan ke <strong>Otomatis</strong> saat pulang.</span>
+          </div>
+        </div>
+        <div id="schedMsg" class="msg"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">
+        <span>Pengaturan Anti-Duplikat Resi, Mode Re-Pack &amp; Layar TV Display</span>
+        <a href="/display.html" target="_blank" style="font-size:12px; color:#1d4ed8; font-weight:600;">Buka Layar TV (/display.html) &rarr;</a>
+      </div>
+      <div class="cb">
+        <label style="display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; margin-bottom:10px;">
+          <input type="checkbox" id="setDupCheck" checked>
+          <span>Aktifkan Anti-Duplikat (Tolak otomatis &amp; bunyikan peringatan di Layar TV / Scanner jika resi sudah pernah di-scan)</span>
+        </label>
+        <div class="grid-3">
+          <div class="field" style="margin-bottom:0;">
+            <label>Jeda Anti Double-Trigger (Detik)</label>
+            <input id="setDupDeb" type="number" min="0" max="30" value="5">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Panjang Minimal Resi (Karakter)</label>
+            <input id="setMinResi" type="number" min="1" max="30" value="5">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Barcode Pemicu Mode Re-Pack</label>
+            <input id="setRepackKw" type="text" value="REPACK" style="font-family:Consolas,monospace; text-transform:uppercase;">
+          </div>
+        </div>
+        <div style="margin-top:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button class="pri" onclick="saveStorageSettings('dupMsg')">Simpan Pengaturan Anti-Duplikat</button>
+          <span style="font-size:11.5px; color:#525d6d;">Jika paket sengaja dibongkar ulang: scan stiker barcode <strong>REPACK</strong> lalu scan resinya dalam 30 detik (video diperbarui ke rekaman terbaru, jejak lama tersimpan di catatan).</span>
+        </div>
+        <div id="dupMsg" class="msg"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">
+        <span>Drive Terdeteksi di PC Server (Klik untuk Pilih Lokasi Rekaman)</span>
+        <button onclick="loadConfig()">Scan Ulang Drive</button>
+      </div>
+      <div class="cb">
+        <div class="grid-3" id="drivesGrid"><em>Memuat daftar drive...</em></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><span>Pengaturan Path Storage, FIFO &amp; Watermark (Auto-Reload ±8 Detik)</span></div>
+      <div class="cb">
+        <div class="grid-2">
+          <div class="field">
+            <label>Folder Rekaman CCTV (bebas di drive mana saja)</label>
+            <div style="display:flex; gap:6px;">
+              <input id="setRecRoot" type="text" style="flex:1; font-family:Consolas,monospace;" placeholder="Contoh: E:/cctv_records">
+              <button class="pri" onclick="openFolderPicker('setRecRoot')">Pilih Folder...</button>
+              <button onclick="testStoragePath('setRecRoot')">Tes</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Folder Export Klip MP4 (bisa di drive lain atau ./exports)</label>
+            <div style="display:flex; gap:6px;">
+              <input id="setExpDir" type="text" style="flex:1; font-family:Consolas,monospace;" placeholder="./exports">
+              <button class="pri" onclick="openFolderPicker('setExpDir')">Pilih Folder...</button>
+              <button onclick="testStoragePath('setExpDir')">Tes</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Durasi Pecah File .mkv (Menit)</label>
+            <input id="setSegMin" type="number" min="5" max="60" value="15">
+          </div>
+          <div class="field">
+            <label>File Font Watermark</label>
+            <input id="setFont" type="text" style="font-family:Consolas,monospace;">
+          </div>
+          <div class="field">
+            <label>Batas Mulai Auto-Hapus FIFO (%)</label>
+            <input id="setMaxPct" type="number" min="50" max="95" value="85">
+          </div>
+          <div class="field">
+            <label>Target Turun Setelah Auto-Hapus (%)</label>
+            <input id="setTgtPct" type="number" min="40" max="90" value="80">
+          </div>
+          <div class="field">
+            <label>Auto-Hapus Klip Export MP4 Lama (Hari)</label>
+            <input id="setExpRetDays" type="number" min="1" max="365" value="30">
+          </div>
+          <div class="field">
+            <label>PIN Keamanan Admin (kosongkan = tanpa PIN)</label>
+            <input id="setAdminPin" type="password" placeholder="Contoh: 123456 (disarankan diisi)">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button class="pri" onclick="saveStorageSettings()">Simpan Pengaturan Storage</button>
+          <button class="ok" onclick="triggerManualBackup()">Backup Database &amp; Config Sekarang</button>
+          <button onclick="loadConfig()">Batal / Muat Ulang</button>
+        </div>
+        <div id="storageMsg" class="msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: PENGATURAN MEJA & KAMERA -->
+  <div class="pane" id="pane-cams">
+    <div class="card">
+      <div class="ch">
+        <span>Edit Daftar Kamera / Pos &amp; Prefix Scanner (Tiap baris = 1 Pos · Bisa 1 Kamera untuk 2+ Pos)</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button onclick="addCamRow(false)">+ Tambah Kamera (RTSP)</button>
+          <button onclick="addCamRow(true)" title="Tambah pos/scanner baru yang menumpang video kamera induk (tanpa koneksi RTSP ganda)">+ Tambah Pos (Sharing)</button>
+          <button class="pri" onclick="saveCamerasConfig()">Simpan cameras.json</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Aktif</th><th>ID Pos</th><th>Meja</th><th>Zona / Nama Pos</th><th>Sumber Video</th><th>IP</th><th>Prefix</th><th>URL RTSP Main Stream</th><th>Hapus</th></tr>
+          </thead>
+          <tbody id="camEditBody"></tbody>
+        </table>
+      </div>
+      <div class="cb" style="padding-top:6px;">
+        <div id="camMsg" class="msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UI_VERSION = 'v10';
+    let adminPin = '';
+    try { adminPin = sessionStorage.getItem('pt_admin_pin') || ''; } catch {}
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async (url, opts = {}) => {
+      const headers = new Headers(opts.headers || {});
+      if (adminPin && String(url).startsWith('/api/')) headers.set('x-admin-pin', adminPin);
+      const res = await origFetch(url, { ...opts, headers });
+      if (res.status === 401 && String(url) !== '/api/auth/verify') {
+        openAdminLoginModal();
+      }
+      return res;
+    };
+    function openAdminLoginModal() {
+      document.getElementById('adminLoginModal').classList.add('open');
+      setTimeout(() => document.getElementById('loginPinInput').focus(), 50);
+    }
+    async function submitAdminLogin() {
+      const pin = (document.getElementById('loginPinInput').value || '').trim();
+      const r = await origFetch('/api/auth/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin })
+      });
+      const d = await r.json();
+      if (!d.ok) {
+        showMsg('loginPinMsg', false, d.error || 'PIN salah');
+        return;
+      }
+      adminPin = pin;
+      try { sessionStorage.setItem('pt_admin_pin', pin); } catch {}
+      document.getElementById('loginPinInput').value = '';
+      document.getElementById('loginPinMsg').className = 'msg';
+      document.getElementById('adminLoginModal').classList.remove('open');
+      document.getElementById('btnLockAdmin').style.display = '';
+      loadStatus(); loadScans(); loadConfig();
+    }
+    function lockAdminSession() {
+      adminPin = '';
+      try { sessionStorage.removeItem('pt_admin_pin'); } catch {}
+      document.getElementById('btnLockAdmin').style.display = 'none';
+      openAdminLoginModal();
+    }
+    function downloadCsvWithPin(e) {
+      e.preventDefault();
+      window.location.href = adminPin ? ('/api/export-csv?pin=' + encodeURIComponent(adminPin)) : '/api/export-csv';
+    }
+    (async () => {
+      try {
+        const r = await origFetch('/api/auth/status', { headers: adminPin ? { 'x-admin-pin': adminPin } : {} });
+        const d = await r.json();
+        if (d.pinEnabled) {
+          if (d.unlocked) document.getElementById('btnLockAdmin').style.display = '';
+          else openAdminLoginModal();
+        }
+      } catch {}
+    })();
+    let activeRow = null;
+    let scansData = [];
+    let debounceTimer = null;
+    let cfgCameras = [];
+    let cfgSettings = {};
+
+    const STATUS_LABEL = {
+      packed: 'Packed', komplain: 'Komplain', banding_proses: 'Banding Proses', menang: 'Menang', kalah: 'Kalah'
+    };
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function formatLokasi(meja, zona) {
+      const m = String(meja || '').trim();
+      const z = String(zona || '').trim();
+      if (m && z) return m + ' · ' + z;
+      return m || z || '-';
+    }
+    function switchTab(name) {
+      ['resi', 'storage', 'cams'].forEach(t => {
+        document.getElementById('pane-' + t).classList.toggle('active', t === name);
+        document.getElementById('tb-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'storage' || name === 'cams') loadConfig();
+    }
+    function debouncedLoad() {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(loadScans, 200);
+    }
+
+    function renderRecordingBanner(rec) {
+      if (!rec) return;
+      const pill = document.getElementById('recStatePill');
+      const banner = document.getElementById('recBanner');
+      const title = document.getElementById('recBannerTitle');
+      const sub = document.getElementById('recBannerSub');
+
+      let cls = 'on';
+      let pillText = 'Rekam: AKTIF';
+      let bTitle = 'SEDANG MEREKAM';
+
+      if (rec.state === 'PAUSED') {
+        cls = 'stop';
+        pillText = 'Rekam: STOP MANUAL';
+        bTitle = 'BERHENTI (STOP MANUAL)';
+      } else if (rec.state === 'SCHEDULE_STANDBY') {
+        cls = 'std';
+        pillText = 'Rekam: STANDBY JADWAL';
+        bTitle = 'STANDBY (DI LUAR JAM OPERASIONAL)';
+      } else if (rec.state === 'FORCED_ON') {
+        cls = 'on';
+        pillText = 'Rekam: PAKSA JALAN';
+        bTitle = 'SEDANG MEREKAM (START MANUAL / OVERRIDE)';
+      }
+
+      if (pill) { pill.className = 'pill ' + cls; pill.textContent = pillText; }
+      if (banner) { banner.className = 'rec-banner ' + cls; }
+      if (title) { title.textContent = bTitle; }
+      if (sub) { sub.textContent = rec.reason || ''; }
+    }
+
+    async function setRecordingMode(mode) {
+      try {
+        const r = await fetch('/api/recording/control', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode })
+        });
+        const d = await r.json();
+        if (d.ok) {
+          cfgSettings.recording_mode = mode;
+          renderRecordingBanner(d.recording);
+          showMsg('schedMsg', true, d.message);
+          setTimeout(loadStatus, 1200);
+        } else {
+          showMsg('schedMsg', false, d.error || 'Gagal mengubah mode rekaman');
+        }
+      } catch {
+        showMsg('schedMsg', false, 'Gagal terhubung ke server.');
+      }
+    }
+
+    function toggleSchedInputs() {
+      const wrap = document.getElementById('schedFieldsWrap');
+      const on = document.getElementById('setSchedEn').checked;
+      if (wrap) wrap.style.opacity = on ? '1' : '0.55';
+    }
+
+    function updateVersionBadge(srvVer) {
+      const vb = document.getElementById('verBadge');
+      if (!vb) return;
+      if (srvVer && srvVer !== UI_VERSION) {
+        vb.className = 'ver-badge warn';
+        vb.textContent = UI_VERSION + ' ≠ API ' + srvVer;
+        vb.title = 'Versi UI admin.html (' + UI_VERSION + ') berbeda dengan server.js (' + srvVer + '). Restart packtrack-server & tekan Ctrl+F5!';
+      } else {
+        vb.className = 'ver-badge';
+        vb.textContent = UI_VERSION;
+        vb.title = 'UI ' + UI_VERSION + ' · Server API ' + (srvVer || '?');
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const r = await fetch('/api/status'); const d = await r.json();
+        updateVersionBadge(d.version || 'lama');
+        if (d.recording) renderRecordingBanner(d.recording);
+        document.getElementById('hddInfo').textContent = d.hdd.usedPct !== null
+          ? 'Storage (' + d.hdd.path + '): ' + d.hdd.usedPct + '% · Sisa ' + d.hdd.freeGb + ' GB' : 'HDD: N/A';
+        document.getElementById('scanTotal').textContent = 'Total Scan: ' + d.totalScans;
+        document.getElementById('srvTime').textContent = d.serverTime || '';
+        document.getElementById('camHealth').innerHTML = d.cameras.map(c => {
+          const st = c.health.status;
+          const cls = st === 'RECORDING' ? 'rec' : (st === 'STANDBY' || st === 'PAUSED') ? 'std' : st === 'DISABLED' ? 'off' : 'bad';
+          const viaTxt = c.record_from ? ' (via ' + c.record_from + ')' : '';
+          const title = c.meja + (c.zona ? ' - ' + c.zona : '') +
+            (c.record_from ? ' | Sumber video: ' + c.record_from : (c.ip ? ' | IP ' + c.ip : '')) +
+            (c.health.error ? ' | ' + c.health.error : '') +
+            (c.health.ageSec !== undefined ? ' | File terakhir ' + c.health.ageSec + 's lalu' : '');
+          return '<span class="cam-chip ' + cls + '" title="' + esc(title) + '">' + esc(c.id + viaTxt) + ': ' + esc(st) + '</span>';
+        }).join('');
+      } catch {
+        document.getElementById('hddInfo').textContent = 'Server terputus';
+      }
+    }
+
+    function renderRows() {
+      document.getElementById('rows').innerHTML = scansData.map(row =>
+        '<tr class="' + (activeRow && activeRow.id === row.id ? 'sel' : '') + '" onclick="selectRow(' + Number(row.id) + ')">' +
+        '<td>' + esc(row.time_text) + '</td><td><strong>' + esc(row.resi) + '</strong>' + (String(row.note || '').includes('[REPACK') ? ' <span class="st" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">RE-PACK</span>' : '') + '</td>' +
+        '<td>' + esc(row.cam_id) + (row.record_cam && row.record_cam !== row.cam_id ? '<span class="src-tag">via ' + esc(row.record_cam) + '</span>' : '') + ' (' + esc(formatLokasi(row.meja, row.zona)) + ')</td>' +
+        '<td><span class="st st-' + esc(row.status) + '">' + esc(STATUS_LABEL[row.status] || row.status) + '</span></td></tr>'
+      ).join('') || '<tr><td colspan="4"><em>Belum ada data.</em></td></tr>';
+    }
+
+    async function loadScans() {
+      const q = document.getElementById('q').value;
+      const st = document.getElementById('fStatus').value;
+      const r = await fetch('/api/search?q=' + encodeURIComponent(q) + '&status=' + encodeURIComponent(st));
+      scansData = await r.json();
+      if (activeRow) {
+        const refreshed = scansData.find(x => x.id === activeRow.id);
+        if (refreshed) activeRow = refreshed;
+      }
+      renderRows();
+    }
+
+    function updateDurInfo() {
+      const p = Math.max(0, Number(document.getElementById('preSec').value) || 0);
+      const o = Math.max(1, Number(document.getElementById('postSec').value) || 0);
+      const el = document.getElementById('durInfo');
+      if (el) el.textContent = 'Total durasi klip: ' + (p + o) + ' detik (' + p + 's sebelum + ' + o + 's sesudah scan)';
+    }
+
+    function selectRow(id) {
+      const found = scansData.find(x => x.id === id);
+      if (!found) return;
+      activeRow = found;
+      renderRows();
+      const preDef = activeRow.scan_mode === 'end' ? 90 : 5;
+      const postDef = activeRow.scan_mode === 'end' ? 10 : 90;
+      const vHtml = activeRow.export_file
+        ? '<video src="/exports/' + encodeURIComponent(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+          '<div style="margin-top:5px;"><a href="/exports/' + encodeURIComponent(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
+        : '<div style="margin-top:8px; color:#6b7280;">Belum di-export.</div>';
+
+      document.getElementById('detailBox').innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">' +
+        '<div><strong style="font-size:15px;">' + esc(activeRow.resi) + '</strong><br>' +
+        esc(activeRow.cam_id) + ' · ' + esc(activeRow.meja) + (activeRow.zona ? ' · ' + esc(activeRow.zona) : '') + '<br>' +
+        'Waktu scan: <code>' + esc(activeRow.time_text) + '</code> (mode: ' + esc(activeRow.scan_mode) + ')' +
+        (activeRow.record_cam && activeRow.record_cam !== activeRow.cam_id ? '<br>Sumber video: <span class="src-tag">folder ' + esc(activeRow.record_cam) + '</span>' : '') +
+        '</div>' +
+        '<button class="del" onclick="deleteScan()">Hapus</button></div>' +
+        '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:5px;">' +
+        '<label>Sebelum (dtk): <input id="preSec" type="number" min="0" max="300" value="' + preDef + '" style="width:65px;" oninput="updateDurInfo()"></label>' +
+        '<label>Sesudah (dtk): <input id="postSec" type="number" min="1" max="600" value="' + postDef + '" style="width:65px;" oninput="updateDurInfo()"></label>' +
+        '<button onclick="shiftTime(30, 0)">-30s Awal</button>' +
+        '<button onclick="shiftTime(0, 30)">+30s Akhir</button>' +
+        '<button onclick="resetTime(' + preDef + ',' + postDef + ')">Reset</button></div>' +
+        '<div id="durInfo" style="font-size:11.5px; color:#525d6d; margin-bottom:8px;"></div>' +
+        '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">' +
+        '<select id="exportMode">' +
+        '<option value="wm_fast">Cepat + Watermark (1080p Asli)</option>' +
+        '<option value="wm_720">Super Cepat + Watermark (720p, File Ringan)</option>' +
+        '<option value="copy">Instan Tanpa Watermark (~1-2 dtk, Cek Cepat)</option>' +
+        '</select>' +
+        '<button id="btnExport" class="pri" onclick="doExport()">Potong &amp; Export MP4</button>' +
+        '<button onclick="copyBanding()">Salin Teks Banding</button></div>' +
+        '<div id="expMsg" style="margin-top:6px; font-size:12px;"></div>' + vHtml +
+        '<hr style="margin:12px 0; border:none; border-top:1px solid #e5e7eb;">' +
+        '<div style="display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap;">' +
+        '<select id="caseStatus">' +
+        Object.keys(STATUS_LABEL).map(s =>
+          '<option value="' + s + '" ' + (activeRow.status === s ? 'selected' : '') + '>' + STATUS_LABEL[s] + '</option>').join('') +
+        '</select><button class="ok" onclick="saveCase()">Simpan Status</button><span id="saveMsg" style="font-size:12px; color:#15803d; align-self:center;"></span></div>' +
+        '<textarea id="caseNote" rows="3" style="width:100%;" placeholder="Catatan komplain / nomor tiket / daftar qty barang...">' + esc(activeRow.note || '') + '</textarea>';
+      updateDurInfo();
+    }
+
+    function shiftTime(addPre, addPost) {
+      const p = document.getElementById('preSec'), o = document.getElementById('postSec');
+      p.value = Math.min(300, Math.max(0, Number(p.value) + addPre));
+      o.value = Math.min(600, Math.max(1, Number(o.value) + addPost));
+      updateDurInfo();
+    }
+    function resetTime(pVal, oVal) {
+      document.getElementById('preSec').value = pVal;
+      document.getElementById('postSec').value = oVal;
+      updateDurInfo();
+    }
+    function copyBanding() {
+      if (!activeRow) return;
+      const parts = String(activeRow.time_text || '').split(' ');
+      const note = document.getElementById('caseNote') ? document.getElementById('caseNote').value.trim() : '';
+      const txt =
+        'Halo Tim Resolusi, kami mengajukan banding atas komplain pesanan nomor resi ' + activeRow.resi + '.\n\n' +
+        'Terlampir bukti video rekaman CCTV proses packing utuh tanpa potongan (uncut) pada tanggal ' + (parts[0] || '-') +
+        ' pukul ' + (parts[1] || '-') + ' WIB di ' + formatLokasi(activeRow.meja, activeRow.zona) + ' (' + activeRow.cam_id + ').\n' +
+        '1. Nomor resi telah dipindai (watermark tertera pada video).\n' +
+        '2. Barang dipacking sesuai pesanan' + (note ? ' (' + note + ')' : '') + '.\n' +
+        '3. Paket telah dilakban/disegel penuh dan ditempel resi ' + activeRow.resi + '.\n\n' +
+        'Mohon keputusan banding dapat disetujui. Terima kasih.';
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(txt).then(() => alert('Teks banding disalin!')).catch(() => {
+          const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); ta.remove(); alert('Teks banding disalin!');
+        });
+      } else {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove(); alert('Teks banding disalin!');
+      }
+    }
+    async function doExport() {
+      if (!activeRow) return;
+      const btn = document.getElementById('btnExport');
+      const msg = document.getElementById('expMsg');
+      const modeSel = document.getElementById('exportMode');
+      const chosenMode = modeSel ? modeSel.value : 'wm_fast';
+      btn.disabled = true;
+      msg.style.color = '#1e40af';
+      msg.textContent = chosenMode === 'copy'
+        ? 'Memotong instan tanpa re-encode...'
+        : 'Memproses FFmpeg mode cepat (input seek + ultrafast)...';
+      try {
+        const r = await fetch('/api/export', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            scan_id: activeRow.id,
+            pre_sec: Number(document.getElementById('preSec').value),
+            post_sec: Number(document.getElementById('postSec').value),
+            mode: chosenMode
+          })
+        });
+        const d = await r.json();
+        if (!d.ok) { msg.style.color = '#b91c1c'; msg.textContent = d.error + (d.detail ? ' | ' + d.detail : ''); btn.disabled = false; return; }
+        activeRow.export_file = d.filename;
+        selectRow(activeRow.id);
+        const ms2 = document.getElementById('exportMode');
+        if (ms2) ms2.value = chosenMode;
+        const m2 = document.getElementById('expMsg');
+        if (m2) {
+          m2.style.color = '#15803d';
+          m2.textContent = 'Berhasil export dalam ' + (d.elapsedSec ?? '-') + ' detik: ' + d.filename;
+        }
+      } catch {
+        msg.style.color = '#b91c1c'; msg.textContent = 'Gagal terhubung ke server.';
+        btn.disabled = false;
+      }
+    }
+    async function saveCase() {
+      if (!activeRow) return;
+      const r = await fetch('/api/scans/' + activeRow.id, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: document.getElementById('caseStatus').value,
+          note: document.getElementById('caseNote').value
+        })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        activeRow.status = d.status; activeRow.note = d.note;
+        const row = scansData.find(x => x.id === activeRow.id);
+        if (row) { row.status = d.status; row.note = d.note; }
+        renderRows();
+        const sm = document.getElementById('saveMsg');
+        if (sm) { sm.textContent = 'Tersimpan!'; setTimeout(() => { sm.textContent = ''; }, 2000); }
+      }
+    }
+    async function deleteScan() {
+      if (!activeRow) return;
+      if (!confirm('Hapus data resi "' + activeRow.resi + '" beserta file MP4 exportnya?')) return;
+      const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
+      const d = await r.json();
+      if (d.ok) {
+        activeRow = null;
+        document.getElementById('detailBox').innerHTML = '<em>Data berhasil dihapus.</em>';
+        loadStatus(); loadScans();
+      }
+    }
+
+    // ===== TAB 2 & 3: LIVE CONFIG (STORAGE & CAMERAS) =====
+    async function loadConfig() {
+      try {
+        const r = await fetch('/api/config'); const d = await r.json();
+        cfgSettings = d.settings || {};
+        cfgCameras = d.cameras || [];
+        document.getElementById('setRecRoot').value = cfgSettings.record_root || '';
+        document.getElementById('setExpDir').value = cfgSettings.export_dir || './exports';
+        document.getElementById('setSegMin').value = cfgSettings.segment_minutes || 15;
+        document.getElementById('setMaxPct').value = cfgSettings.max_usage_pct || 85;
+        document.getElementById('setTgtPct').value = cfgSettings.target_usage_pct || 80;
+        document.getElementById('setExpRetDays').value = cfgSettings.export_retention_days || 30;
+        document.getElementById('setAdminPin').value = cfgSettings.admin_pin || '';
+        document.getElementById('setFont').value = cfgSettings.watermark_font || '';
+        document.getElementById('setSchedEn').checked = Boolean(cfgSettings.schedule_enabled);
+        document.getElementById('setSchedStart').value = cfgSettings.schedule_start || '08:00';
+        document.getElementById('setSchedEnd').value = cfgSettings.schedule_end || '17:30';
+        const activeDays = Array.isArray(cfgSettings.schedule_days) ? cfgSettings.schedule_days.map(Number) : [1, 2, 3, 4, 5, 6];
+        document.querySelectorAll('.sched-day').forEach(cb => {
+          cb.checked = activeDays.includes(Number(cb.value));
+        });
+        document.getElementById('setDupCheck').checked = cfgSettings.duplicate_check !== false;
+        document.getElementById('setDupDeb').value = cfgSettings.dup_debounce_sec !== undefined ? cfgSettings.dup_debounce_sec : 5;
+        document.getElementById('setMinResi').value = cfgSettings.min_resi_length || 5;
+        document.getElementById('setRepackKw').value = cfgSettings.repack_keyword || 'REPACK';
+        toggleSchedInputs();
+        if (d.recording) renderRecordingBanner(d.recording);
+
+        const curRec = String(cfgSettings.record_root || '').toUpperCase();
+        const drives = d.drives || [];
+        document.getElementById('drivesGrid').innerHTML = drives.length ? drives.map(dr => {
+          const isAct = curRec.startsWith(dr.mount.toUpperCase());
+          const targetPath = dr.mount.endsWith('/') ? dr.mount + 'cctv_records' : dr.mount + '/cctv_records';
+          return '<div class="drive-card ' + (isAct ? 'active' : '') + '">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+            '<strong>Drive ' + esc(dr.label) + '</strong>' +
+            '<span style="font-size:11px;">' + dr.usedPct + '% terpakai</span></div>' +
+            '<div class="bar"><div class="bar-fill" style="width:' + Math.min(100, dr.usedPct) + '%"></div></div>' +
+            '<div style="font-size:11.5px; color:#525d6d; margin-bottom:7px;">Sisa <strong>' + dr.freeGb + ' GB</strong> dari ' + dr.totalGb + ' GB</div>' +
+            '<button class="' + (isAct ? 'ok' : '') + '" onclick="pickDrive(\'' + esc(targetPath) + '\')">' +
+            (isAct ? 'Sedang Dipakai' : 'Pilih ' + esc(targetPath)) + '</button></div>';
+        }).join('') : '<em>Tidak ada drive terdeteksi otomatis. Ketik path manual di bawah.</em>';
+
+        renderCamEditTable();
+      } catch (e) {
+        showMsg('storageMsg', false, 'Gagal memuat konfigurasi dari server.');
+      }
+    }
+
+    function pickDrive(p) {
+      document.getElementById('setRecRoot').value = p;
+      showMsg('storageMsg', true, 'Path diubah ke ' + p + ' — klik "Tes & Buat Folder" atau "Simpan Pengaturan Storage".');
+    }
+
+    function showMsg(elId, ok, text) {
+      const el = document.getElementById(elId);
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+      el.textContent = text;
+    }
+
+    async function testStoragePath(inputId) {
+      const p = document.getElementById(inputId).value.trim();
+      const r = await fetch('/api/storage/test', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: p })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        showMsg('storageMsg', true, 'SUKSES! Folder siap ditulisi: ' + d.resolved + (d.freeGb !== null ? ' (Sisa ' + d.freeGb + ' GB / ' + d.totalGb + ' GB)' : ''));
+      } else {
+        showMsg('storageMsg', false, d.error);
+      }
+    }
+
+    async function saveStorageSettings(msgTargetId = 'storageMsg') {
+      const selectedDays = [...document.querySelectorAll('.sched-day:checked')].map(cb => Number(cb.value));
+      const schedEn = document.getElementById('setSchedEn').checked;
+      const payload = {
+        port: cfgSettings.port || 3000,
+        record_root: document.getElementById('setRecRoot').value.trim(),
+        export_dir: document.getElementById('setExpDir').value.trim(),
+        segment_minutes: Number(document.getElementById('setSegMin').value),
+        max_usage_pct: Number(document.getElementById('setMaxPct').value),
+        target_usage_pct: Number(document.getElementById('setTgtPct').value),
+        watermark_font: document.getElementById('setFont').value.trim(),
+        recording_mode: msgTargetId === 'schedMsg' ? 'auto' : (cfgSettings.recording_mode || 'auto'),
+        schedule_enabled: schedEn,
+        schedule_start: document.getElementById('setSchedStart').value || '08:00',
+        schedule_end: document.getElementById('setSchedEnd').value || '17:30',
+        schedule_days: selectedDays,
+        duplicate_check: document.getElementById('setDupCheck').checked,
+        dup_debounce_sec: Number(document.getElementById('setDupDeb').value) || 0,
+        min_resi_length: Number(document.getElementById('setMinResi').value) || 5,
+        repack_keyword: (document.getElementById('setRepackKw').value || 'REPACK').trim().toUpperCase(),
+        export_retention_days: Number(document.getElementById('setExpRetDays').value) || 30,
+        admin_pin: (document.getElementById('setAdminPin').value || '').trim()
+      };
+      const r = await fetch('/api/config/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json();
+      showMsg(msgTargetId, d.ok, d.ok ? d.message : d.error);
+      if (d.ok) {
+        if (payload.admin_pin && payload.admin_pin !== '********') {
+          adminPin = payload.admin_pin;
+          try { sessionStorage.setItem('pt_admin_pin', adminPin); } catch {}
+          document.getElementById('btnLockAdmin').style.display = '';
+        } else if (!payload.admin_pin) {
+          adminPin = '';
+          try { sessionStorage.removeItem('pt_admin_pin'); } catch {}
+          document.getElementById('btnLockAdmin').style.display = 'none';
+        }
+        if (d.recording) renderRecordingBanner(d.recording);
+        loadStatus(); loadConfig();
+      }
+    }
+
+    async function triggerManualBackup() {
+      const r = await fetch('/api/backup', { method: 'POST' });
+      const d = await r.json();
+      showMsg('storageMsg', d.ok, d.ok ? d.message : d.error);
+    }
+
+    function onChangeRecordFrom(idx, val) {
+      cfgCameras[idx].record_from = String(val || '').trim();
+      renderCamEditTable();
+    }
+    function renderCamEditTable() {
+      document.getElementById('camEditBody').innerHTML = cfgCameras.map((c, i) => {
+        const rf = String(c.record_from || '').trim();
+        const isShared = Boolean(rf);
+        const parents = cfgCameras.filter((p, pi) => pi !== i && !String(p.record_from || '').trim());
+        const hasValidParent = !isShared || parents.some(p => p.id === rf);
+        const optsHtml = '<option value="">Rekam sendiri (RTSP)</option>' +
+          parents.map(p =>
+            '<option value="' + esc(p.id) + '" ' + (rf === p.id ? 'selected' : '') + '>Ikut ' + esc(p.id) + ' (' + esc(p.meja) + ')</option>'
+          ).join('') +
+          (!hasValidParent ? '<option value="' + esc(rf) + '" selected>⚠ Tidak valid: ' + esc(rf) + '</option>' : '');
+
+        return '<tr>' +
+          '<td><input type="checkbox" ' + (c.enabled !== false ? 'checked' : '') + ' onchange="cfgCameras[' + i + '].enabled=this.checked"></td>' +
+          '<td><input type="text" value="' + esc(c.id) + '" style="width:76px;" onchange="cfgCameras[' + i + '].id=this.value.trim(); renderCamEditTable();"></td>' +
+          '<td><input type="text" value="' + esc(c.meja) + '" style="width:84px;" onchange="cfgCameras[' + i + '].meja=this.value"></td>' +
+          '<td><input type="text" value="' + esc(c.zona) + '" style="width:120px;" onchange="cfgCameras[' + i + '].zona=this.value"></td>' +
+          '<td><select style="min-width:155px;" onchange="onChangeRecordFrom(' + i + ', this.value)">' + optsHtml + '</select></td>' +
+          '<td><input type="text" value="' + esc(isShared ? '' : (c.ip || '')) + '" placeholder="' + (isShared ? ('via ' + esc(rf)) : '192.168.1.x') + '" ' + (isShared ? 'disabled ' : '') + 'style="width:108px; font-family:Consolas,monospace;' + (isShared ? ' background:#f3f4f6; color:#6b7280;' : '') + '" onchange="cfgCameras[' + i + '].ip=this.value"></td>' +
+          '<td><input type="text" value="' + esc(c.prefix) + '" style="width:60px; font-family:Consolas,monospace;" onchange="cfgCameras[' + i + '].prefix=this.value"></td>' +
+          '<td>' + (isShared
+            ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman dari <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
+            : '<input type="text" value="' + esc(c.rtsp || '') + '" style="width:100%; min-width:250px; font-family:Consolas,monospace; font-size:11px;" onchange="cfgCameras[' + i + '].rtsp=this.value">') +
+          '</td>' +
+          '<td><button class="del" onclick="removeCamRow(' + i + ')">X</button></td></tr>';
+      }).join('');
+    }
+    function addCamRow(asShared = false) {
+      const n = cfgCameras.length + 1;
+      const num = String(n).padStart(2, '0');
+      const firstParent = cfgCameras.find(p => p.enabled !== false && !String(p.record_from || '').trim());
+      const rf = asShared && firstParent ? firstParent.id : '';
+      cfgCameras.push({
+        id: 'CAM-' + num, meja: 'Meja 1', zona: asShared ? ('Pos ' + n) : 'Zona Baru',
+        ip: asShared ? '' : ('192.168.1.' + (100 + n)),
+        prefix: 'C' + num + '|', record_from: rf, enabled: true,
+        rtsp: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + n) + ':554/Streaming/Channels/101'),
+        rtsp_sub: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + n) + ':554/Streaming/Channels/102')
+      });
+      renderCamEditTable();
+    }
+    function removeCamRow(i) {
+      if (cfgCameras.length <= 1) return alert('Minimal harus ada 1 kamera.');
+      cfgCameras.splice(i, 1);
+      renderCamEditTable();
+    }
+    async function saveCamerasConfig() {
+      const r = await fetch('/api/config/cameras', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cameras: cfgCameras })
+      });
+      const d = await r.json();
+      showMsg('camMsg', d.ok, d.ok ? d.message : d.error);
+      if (d.ok) setTimeout(loadStatus, 2500);
+    }
+
+    loadStatus(); loadScans();
+    setInterval(loadStatus, 15000);
+
+    // ===== SERVER FOLDER PICKER MODAL =====
+    let fpTargetInputId = '';
+    let fpCurrentPath = '';
+    let fpParentPath = '';
+
+    async function openFolderPicker(inputId) {
+      fpTargetInputId = inputId;
+      const curVal = (document.getElementById(inputId).value || '').trim();
+      document.getElementById('storageMsg').className = 'msg';
+      document.getElementById('folderPickerModal').classList.add('open');
+      document.getElementById('fpNewFolderName').value = '';
+      document.getElementById('fpMsg').className = 'msg';
+      // Try opening current path; if it doesn't exist yet, fall back to drive list
+      const ok = curVal ? await loadFolderPickerPath(curVal, true) : false;
+      if (!ok) await loadFolderPickerPath('');
+    }
+
+    function closeFolderPicker() {
+      document.getElementById('folderPickerModal').classList.remove('open');
+    }
+
+    async function loadFolderPickerPath(dirPath, silent = false) {
+      try {
+        const r = await fetch('/api/storage/browse?path=' + encodeURIComponent(dirPath || ''));
+        const txt = await r.text();
+        let d;
+        try { d = JSON.parse(txt); } catch {
+          if (!silent) showMsg('fpMsg', false, 'Server belum di-restart setelah update (endpoint /api/storage/browse belum aktif). Jalankan: pm2 restart packtrack-server');
+          return false;
+        }
+        if (!d.ok) {
+          if (!silent) showMsg('fpMsg', false, d.error || 'Gagal membuka folder');
+          return false;
+        }
+        fpCurrentPath = d.current || '';
+        fpParentPath = d.parent || '';
+        document.getElementById('fpCurPath').textContent = fpCurrentPath || 'Pilih Drive (PC Server)';
+        document.getElementById('fpBtnUp').disabled = (d.mode === 'drives');
+        document.getElementById('fpBtnSelect').disabled = !fpCurrentPath;
+        document.getElementById('fpBtnCreate').disabled = !fpCurrentPath;
+
+        const listEl = document.getElementById('fpList');
+        if (!d.dirs || !d.dirs.length) {
+          listEl.innerHTML = '<div style="padding:12px; color:#6b7280; font-size:12px;">Folder ini kosong (belum ada subfolder). Anda bisa langsung klik <strong>Pilih Folder Ini</strong> atau buat folder baru di bawah.</div>';
+        } else {
+          listEl.innerHTML = d.dirs.map(item =>
+            '<div class="folder-row" onclick="loadFolderPickerPath(\'' + esc(item.path).replace(/'/g, "\\'") + '\')">' +
+              '<span>' + (d.mode === 'drives' ? '💾' : '📁') + '</span>' +
+              '<span style="font-family:Consolas,monospace;">' + esc(item.name) + '</span>' +
+            '</div>'
+          ).join('');
+        }
+        return true;
+      } catch (err) {
+        if (!silent) showMsg('fpMsg', false, 'Gagal menghubungi server: ' + err.message);
+        return false;
+      }
+    }
+
+    async function createFolderInPicker() {
+      if (!fpCurrentPath) return showMsg('fpMsg', false, 'Pilih drive terlebih dahulu sebelum membuat folder.');
+      const name = (document.getElementById('fpNewFolderName').value || '').trim().replace(/[\\/:*?"<>|]/g, '');
+      if (!name) return showMsg('fpMsg', false, 'Masukkan nama folder baru.');
+      const base = fpCurrentPath.endsWith('/') ? fpCurrentPath.slice(0, -1) : fpCurrentPath;
+      const newPath = base + '/' + name;
+      try {
+        const r = await fetch('/api/storage/test', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: newPath })
+        });
+        const d = await r.json();
+        if (!d.ok) return showMsg('fpMsg', false, d.error || 'Gagal membuat folder');
+        document.getElementById('fpNewFolderName').value = '';
+        showMsg('fpMsg', true, 'Folder dibuat: ' + d.resolved);
+        await loadFolderPickerPath(newPath);
+      } catch (err) {
+        showMsg('fpMsg', false, 'Error: ' + err.message);
+      }
+    }
+
+    function confirmFolderPicker() {
+      if (!fpCurrentPath || !fpTargetInputId) return;
+      document.getElementById(fpTargetInputId).value = fpCurrentPath;
+      closeFolderPicker();
+      showMsg('storageMsg', true, 'Folder dipilih: ' + fpCurrentPath + ' — klik "Simpan Pengaturan Storage" untuk menerapkan.');
+    }
+  </script>
+
+  <!-- Modal Pilih / Buat Folder Server -->
+  <div id="folderPickerModal" class="modal-bg" onclick="if(event.target===this) closeFolderPicker()">
+    <div class="modal-card">
+      <div class="ch">
+        <span>Pilih / Buat Folder di PC Server</span>
+        <button onclick="closeFolderPicker()" style="padding:2px 8px;">✕</button>
+      </div>
+      <div class="cb" style="display:flex; flex-direction:column; gap:10px; overflow:hidden;">
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="fpBtnUp" onclick="loadFolderPickerPath(fpParentPath)">⬆ Naik / Drive</button>
+          <div id="fpCurPath" style="flex:1; font-family:Consolas,monospace; font-size:12px; background:#f3f4f6; padding:6px 8px; border-radius:4px; border:1px solid #d0d5dd; overflow-x:auto; white-space:nowrap;">--</div>
+        </div>
+        <div id="fpList" class="folder-list"></div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input id="fpNewFolderName" type="text" placeholder="Nama folder baru (mis. cctv_records)" style="flex:1;" onkeydown="if(event.key==='Enter') createFolderInPicker()">
+          <button id="fpBtnCreate" class="ok" onclick="createFolderInPicker()">+ Buat Folder</button>
+        </div>
+        <div id="fpMsg" class="msg" style="margin-top:0;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #e5e7eb; padding-top:10px;">
+          <button onclick="closeFolderPicker()">Batal</button>
+          <button id="fpBtnSelect" class="pri" onclick="confirmFolderPicker()">Pilih Folder Ini</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Login PIN Admin -->
+  <div id="adminLoginModal" class="modal-bg">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="ch"><span>Masuk Admin PackTrack</span></div>
+      <div class="cb">
+        <div class="field">
+          <label>Masukkan PIN Admin</label>
+          <input id="loginPinInput" type="password" placeholder="PIN Admin..." onkeydown="if(event.key==='Enter') submitAdminLogin()">
+        </div>
+        <div id="loginPinMsg" class="msg"></div>
+        <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+          <button class="pri" onclick="submitAdminLogin()">Masuk</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

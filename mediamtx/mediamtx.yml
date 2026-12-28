@@ -1,0 +1,29 @@
+# Opsional: Live View RTSP Sub-Stream (H.264) di browser via MediaMTX
+# Buka firewall port 8889 (WebRTC) lalu akses: http://192.168.1.50:8889/cam01
+webrtcAddress: :8889
+hlsAddress: :8888
+paths:
+  cam01:
+    source: rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/102
+  cam02:
+    source: rtsp://admin:PackTrack2026@192.168.1.102:554/Streaming/Channels/102
+  cam03:
+    source: rtsp://admin:PackTrack2026@192.168.1.103:554/Streaming/Channels/102
+  cam04:
+    source: rtsp://admin:PackTrack2026@192.168.1.104:554/Streaming/Channels/102
+  cam05:
+    source: rtsp://admin:PackTrack2026@192.168.1.105:554/Streaming/Channels/102
+  cam06:
+    source: rtsp://admin:PackTrack2026@192.168.1.106:554/Streaming/Channels/102
+  cam07:
+    source: rtsp://admin:PackTrack2026@192.168.1.107:554/Streaming/Channels/102
+  cam08:
+    source: rtsp://admin:PackTrack2026@192.168.1.108:554/Streaming/Channels/102
+  cam09:
+    source: rtsp://admin:PackTrack2026@192.168.1.109:554/Streaming/Channels/102
+  cam10:
+    source: rtsp://admin:PackTrack2026@192.168.1.110:554/Streaming/Channels/102
+  cam11:
+    source: rtsp://admin:PackTrack2026@192.168.1.111:554/Streaming/Channels/102
+  cam12:
+    source: rtsp://admin:PackTrack2026@192.168.1.112:554/Streaming/Channels/102
