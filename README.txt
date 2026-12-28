@@ -2,8 +2,18 @@
 PACKTRACK VMS v10 — PANDUAN CEPAT INSTALASI & PENGGUNAAN
 ====================================================================
 
-1. CARA INSTALL (1 KLIK)
-------------------------
+1. CARA INSTALL / UPDATE ONLINE (PALING MUDAH - POWERSHELL)
+------------------------------------------------------------
+Buka PowerShell, lalu jalankan 1 baris perintah berikut:
+  irm https://raw.githubusercontent.com/arieystar/packtrack/main/install.ps1 | iex
+
+- Bisa pilih folder instalasi sendiri (atau tekan ENTER untuk C:\packtrack).
+- Jika folder sudah ada, otomatis masuk MODE UPDATE (config, database, dan
+  video TIDAK tertimpa).
+
+
+2. CARA INSTALL OFFLINE DARI ZIP (1 KLIK)
+----------------------------------------
 - Pastikan PC memiliki koneksi internet sementara (hanya untuk unduh
   paket awal; setelah aktif, sistem berjalan 100% lokal/offline).
 - Klik 2x file: PACKTRACK.bat
