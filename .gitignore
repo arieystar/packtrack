@@ -27,3 +27,4 @@ config/*.json
 .vscode/
 .DS_Store
 Thumbs.db
+

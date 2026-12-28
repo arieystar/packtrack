@@ -116,9 +116,12 @@ if ($IsInstalled) {
   Copy-Item "$SrcRoot\*" $InstallDir -Recurse -Force
 }
 
-foreach ($unused in @('.gitignore', 'BUILD_RELEASE.bat', 'install.ps1')) {
-  $p = Join-Path $InstallDir $unused
-  if (Test-Path $p) { Remove-Item $p -Force -ErrorAction SilentlyContinue }
+# Hanya hapus file developer jika bukan folder repo .git
+if (-not (Test-Path (Join-Path $InstallDir '.git'))) {
+  foreach ($unused in @('.gitignore', 'BUILD_RELEASE.bat', 'install.ps1')) {
+    $p = Join-Path $InstallDir $unused
+    if (Test-Path $p) { Remove-Item $p -Force -ErrorAction SilentlyContinue }
+  }
 }
 Remove-Item $TempZip, $TempExt -Recurse -Force -ErrorAction SilentlyContinue
 
