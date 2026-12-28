@@ -34,8 +34,26 @@ if (-not $IsUpdate -and (Test-Path $InstallDir)) {
   }
 }
 if ($IsUpdate) {
-  Write-Host "[MODE UPDATE] Terdeteksi instalasi lama di: $InstallDir" -ForegroundColor Yellow
-  Write-Host 'Config, database resi, dan rekaman video Anda TIDAK akan ditimpa.' -ForegroundColor Green
+  Write-Host ''
+  Write-Host "[SUDAH TERINSTALL] PackTrack ditemukan di: $InstallDir" -ForegroundColor Yellow
+  Write-Host '  [1] Buka Menu PackTrack (PACKTRACK.bat: Restart / Status / USB-COM / Uninstall)'
+  Write-Host '  [2] Update Aplikasi ke versi terbaru dari GitHub (Config & Video aman)'
+  Write-Host '  [0] Batal / Keluar'
+  $act = Read-Host 'Pilih [1/2/0] (Tekan ENTER untuk 1)'
+  if ([string]::IsNullOrWhiteSpace($act) -or $act -eq '1') {
+    $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
+    if (Test-Path $BatPath) {
+      Start-Process -FilePath $BatPath -Verb RunAs
+      return
+    }
+    Write-Host '[!] PACKTRACK.bat tidak ditemukan, lanjut ke mode update...' -ForegroundColor Yellow
+  } elseif ($act -eq '0') {
+    return
+  } elseif ($act -ne '2') {
+    Write-Host '[!] Pilihan tidak valid. Dibatalkan.' -ForegroundColor Red
+    return
+  }
+  Write-Host '[MODE UPDATE] Config, database resi, dan rekaman video Anda TIDAK akan ditimpa.' -ForegroundColor Green
 } else {
   Write-Host "[MODE INSTALL BARU] Target folder: $InstallDir" -ForegroundColor Green
 }
