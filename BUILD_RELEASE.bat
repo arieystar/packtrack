@@ -3,7 +3,7 @@ setlocal EnableExtensions
 title PackTrack VMS v10 - Build Paket Rilis (ZIP)
 
 cd /d "%~dp0"
-set "REL_DIR=%CD%\PackTrack-v10-Release"
+set "REL_DIR=%TEMP%\PackTrack-v10-Release"
 set "REL_ZIP=%CD%\PackTrack-v10-Release.zip"
 
 echo ============================================================
@@ -42,16 +42,17 @@ powershell -NoProfile -Command "(Get-Content 'UNINSTALL_PACKTRACK.bat' -Raw) -re
 echo [5/5] Mengemas ke PackTrack-v10-Release.zip...
 powershell -NoProfile -Command "Compress-Archive -Path '%REL_DIR%\*' -DestinationPath '%REL_ZIP%' -Force"
 if errorlevel 1 (
+  if exist "%REL_DIR%" rmdir /s /q "%REL_DIR%"
   echo [ERROR] Gagal membuat file ZIP!
   pause
   exit /b 1
 )
+if exist "%REL_DIR%" rmdir /s /q "%REL_DIR%"
 
 echo.
 echo ============================================================
 echo   BUILD RILIS SELESAI!
 echo ============================================================
-echo   Folder siap pakai : %REL_DIR%
 echo   File ZIP siap kirim: %REL_ZIP%
 echo ============================================================
 echo.
