@@ -378,7 +378,12 @@ exit /b 0
 
 :detect_ip
 set "LAN_IP="
-for /f "tokens=*" %%I in ('powershell -NoProfile -Command "Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -First 1 -ExpandProperty IPAddress"') do set "LAN_IP=%%I"
+if exist "%TEMP%\pt_ip.txt" del /f /q "%TEMP%\pt_ip.txt" >nul 2>nul
+powershell -NoProfile -Command "$ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -First 1).IPAddress; if ($ip) { [System.IO.File]::WriteAllText($env:TEMP + '\pt_ip.txt', $ip) }" >nul 2>nul
+if exist "%TEMP%\pt_ip.txt" (
+  set /p LAN_IP=<"%TEMP%\pt_ip.txt"
+  del /f /q "%TEMP%\pt_ip.txt" >nul 2>nul
+)
 exit /b 0
 
 :refresh_path
