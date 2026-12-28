@@ -14,7 +14,13 @@ Write-Host ''
 # Pilih folder instalasi (tidak fix - bisa diubah sesuai kebutuhan)
 $DefaultDir = if ($env:PACKTRACK_DIR) { $env:PACKTRACK_DIR } else { 'C:\packtrack' }
 $InputDir = Read-Host "Folder instalasi [Tekan ENTER untuk $DefaultDir]"
-$InstallDir = if ([string]::IsNullOrWhiteSpace($InputDir)) { $DefaultDir } else { $InputDir.Trim().TrimEnd('\') }
+$InstallDir = if ([string]::IsNullOrWhiteSpace($InputDir)) { $DefaultDir } else { $InputDir.Trim().Trim('"', "'").TrimEnd('\') }
+$DriveRoot = [System.IO.Path]::GetPathRoot($InstallDir)
+if (-not $DriveRoot -or -not (Test-Path $DriveRoot)) {
+  Write-Host "[ERROR] Drive '$DriveRoot' tidak ditemukan atau belum siap di PC ini!" -ForegroundColor Red
+  Write-Host "Gunakan drive yang tersedia (misal $DefaultDir) lalu jalankan ulang." -ForegroundColor Yellow
+  return
+}
 
 $IsUpdate = (Test-Path (Join-Path $InstallDir 'package.json')) -and (Test-Path (Join-Path $InstallDir 'node_modules'))
 if ($IsUpdate) {
