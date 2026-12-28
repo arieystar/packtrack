@@ -248,7 +248,7 @@ echo   [3] Hapus Video Rekaman ^& Klip Export saja
 echo       (Aplikasi, database, dan config TETAP AMAN)
 echo   [4] UNINSTALL BERSIH (Hapus PM2, Firewall, node_modules, DB, Config ^& Video)
 echo       (File installer ^& source code DISISAKAN agar bisa langsung install ulang)
-echo   [5] HAPUS FOLDER TOTAL (Hapus permanen seluruh folder ini termasuk installer)
+echo   [5] UNINSTALL TOTAL (Hapus semua file PackTrack saja; file lain aman)
 echo   [0] Kembali ke Menu Utama
 echo ============================================================
 echo   Petunjuk: Ketik angka pilihan di bawah lalu tekan ENTER.

@@ -78,7 +78,7 @@ if (-not (Test-Path $InstallDir)) {
 Write-Host '[3/3] Menyalin file aplikasi...'
 if ($IsUpdate) {
   # Update mode: hanya timpa file kode aplikasi, jangan sentuh config/data/video
-  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt', 'install.ps1')
+  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
   foreach ($f in $CodeFiles) {
     $src = Join-Path $SrcRoot $f
     if (Test-Path $src) { Copy-Item $src (Join-Path $InstallDir $f) -Force }
@@ -93,6 +93,12 @@ if ($IsUpdate) {
   }
 } else {
   Copy-Item "$SrcRoot\*" $InstallDir -Recurse -Force
+}
+
+# Bersihkan file khusus developer yang tidak dibutuhkan di PC target
+foreach ($unused in @('.gitignore', 'BUILD_RELEASE.bat', 'install.ps1')) {
+  $p = Join-Path $InstallDir $unused
+  if (Test-Path $p) { Remove-Item $p -Force -ErrorAction SilentlyContinue }
 }
 
 Remove-Item $TempZip, $TempExt -Recurse -Force -ErrorAction SilentlyContinue
