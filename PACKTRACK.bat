@@ -196,7 +196,12 @@ goto MAIN_MENU
 :STATUS_AND_IP
 echo.
 call :detect_ip
-call pm2 status
+where pm2 >nul 2>nul
+if errorlevel 1 (
+  echo [INFO] PM2 belum terinstall. Jalankan menu [1] terlebih dahulu.
+) else (
+  call pm2 status
+)
 echo.
 echo Alamat Akses PC Ini : http://localhost:3000/admin.html
 if not "%LAN_IP%"=="" (
@@ -373,7 +378,7 @@ exit /b 0
 
 :detect_ip
 set "LAN_IP="
-for /f "tokens=*" %%I in ('powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -First 1).IPAddress"') do set "LAN_IP=%%I"
+for /f "tokens=*" %%I in ('powershell -NoProfile -Command "Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -First 1 -ExpandProperty IPAddress"') do set "LAN_IP=%%I"
 exit /b 0
 
 :refresh_path
