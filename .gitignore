@@ -1,21 +1,29 @@
-# Folder yang diminta
+# Folder instalasi, manual & rilis lokal
 .bat installer & manual/
+PackTrack-v10-Release/
+*.zip
+
+# Video rekaman & hasil export
 cctv_records/
 exports/
 records/
-PackTrack-v10-Release/
-PackTrack-v10-Release.zip
+*.mkv
+*.mp4
 
-# Dependensi & runtime data
+# Dependensi, database, log & backup
 node_modules/
 data/
 logs/
+*.db
+*.db-journal
+*.log
+*.bak
 
-# Konfigurasi lokal & kredensial (berisi password RTSP, PIN Admin, path lokal)
+# Konfigurasi lokal & kredensial (password RTSP, PIN Admin, path lokal)
 config/*.json
+.env
 
-# File sistem & sementara
-*.mkv
-*.mp4
+# Editor & OS cache
+.vscode/
 .DS_Store
 Thumbs.db
