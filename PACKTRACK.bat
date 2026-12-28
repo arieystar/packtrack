@@ -134,7 +134,15 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Menyalakan layanan 24 jam via PM2...
+echo [3/4] Menyiapkan PIN Keamanan Admin ^& layanan 24 jam via PM2...
+set "SHOW_PIN="
+for /f "tokens=*" %%P in ('powershell -NoProfile -Command "$sp = 'config\settings.json'; if (Test-Path $sp) { try { $j = Get-Content $sp -Raw | ConvertFrom-Json; if ($j.admin_pin) { Write-Output ('HAS:' + $j.admin_pin); exit 0 } } catch {} }; Write-Output 'NEED_PIN'"') do set "PIN_STATE=%%P"
+if "%PIN_STATE%"=="NEED_PIN" (
+  set "NEW_PIN="
+  set /p NEW_PIN=Buat PIN Admin baru ^(Tekan ENTER untuk acak 6 digit otomatis^): 
+  for /f "tokens=*" %%F in ('powershell -NoProfile -Command "$pin = '%NEW_PIN%'.Trim(); if (-not $pin) { $pin = [string](Get-Random -Minimum 100000 -Maximum 999999) }; $sp = 'config\settings.json'; if (Test-Path $sp) { $j = Get-Content $sp -Raw | ConvertFrom-Json } else { $j = [pscustomobject]@{ port=3000; record_root='./records'; export_dir='./exports'; segment_minutes=15; max_usage_pct=85; target_usage_pct=80; watermark_font='C:/Windows/Fonts/arial.ttf'; recording_mode='auto'; schedule_enabled=$false; schedule_start='08:00'; schedule_end='17:30'; schedule_days=@(1,2,3,4,5,6); duplicate_check=$true; dup_debounce_sec=5; min_resi_length=5; repack_keyword='REPACK'; export_retention_days=30; admin_pin='' } }; $j.admin_pin = $pin; [System.IO.File]::WriteAllText($sp, ($j | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false)); Write-Output $pin"') do set "SHOW_PIN=%%F"
+)
+
 where pm2 >nul 2>nul
 if errorlevel 1 (
   call npm install -g pm2 pm2-windows-startup
@@ -160,7 +168,10 @@ echo ============================================================
 echo   PACKTRACK VMS v10 BERHASIL DIINSTALL ^& AKTIF!
 echo ============================================================
 echo   Buka di PC Server ini:
-echo     Admin Dashboard : http://localhost:3000/admin.html  (PIN: 123456)
+echo     Admin Dashboard : http://localhost:3000/admin.html
+if not "%SHOW_PIN%"=="" (
+  echo     PIN Admin Baru  : %SHOW_PIN%  ^(Catat! Bisa diubah di Tab 2 admin.html^)
+)
 echo     Layar TV Pantau : http://localhost:3000/display.html
 if not "%LAN_IP%"=="" (
   echo.
@@ -187,7 +198,7 @@ echo.
 call :detect_ip
 call pm2 status
 echo.
-echo Alamat Akses PC Ini : http://localhost:3000/admin.html (PIN default: 123456)
+echo Alamat Akses PC Ini : http://localhost:3000/admin.html
 if not "%LAN_IP%"=="" (
   echo Alamat HP Meja (LAN): http://%LAN_IP%:3000/scanner.html
   echo Alamat TV (LAN)     : http://%LAN_IP%:3000/display.html

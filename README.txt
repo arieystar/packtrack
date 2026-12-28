@@ -32,7 +32,8 @@ Buka PowerShell, lalu jalankan 1 baris perintah berikut:
 -------------------------------------
 - Admin CS (Cari Resi, Export MP4, Setting Storage & Kamera):
   http://localhost:3000/admin.html
-  * PIN Admin default: 123456 (bisa diubah di Tab 2 "Storage, Start/Stop & Jadwal")
+  * PIN Admin dibuat saat instalasi pertama (acak 6 digit atau custom),
+    dan bisa diubah kapan saja di Tab 2 "Storage, Start/Stop & Jadwal".
   (Jika diakses dari komputer lain di Wi-Fi/LAN, ganti "localhost"
   dengan IP PC Server, misal: http://192.168.1.50:3000/admin.html)
 

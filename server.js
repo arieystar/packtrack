@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS = {
   min_resi_length: 5,
   repack_keyword: "REPACK",
   export_retention_days: 30,
-  admin_pin: "123456"
+  admin_pin: ""
 };
 
 fs.mkdirSync(CONFIG_DIR, { recursive: true });
