@@ -117,10 +117,11 @@ if errorlevel 1 (
   call npm install -g pm2 pm2-windows-startup
   call :refresh_path
 )
-call pm2 delete packtrack-recorder packtrack-server packtrack-cleanup >nul 2>nul
+call pm2 delete packtrack-recorder packtrack-server packtrack-cleanup packtrack-hid >nul 2>nul
 call pm2 start recorder.js --name packtrack-recorder
 call pm2 start server.js --name packtrack-server
 call pm2 start cleanup.js --name packtrack-cleanup
+call pm2 start hid-bridge.js --name packtrack-hid
 call pm2-startup install >nul 2>nul
 call pm2 save --force
 
@@ -160,6 +161,7 @@ goto MAIN_MENU
 :RESTART_PM2
 echo.
 call pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
+call pm2 restart packtrack-hid >nul 2>nul
 call pm2 restart packtrack-serial >nul 2>nul
 call pm2 status
 pause
@@ -283,6 +285,7 @@ if exist logs ( echo   - Menghapus folder logs... & rmdir /s /q logs )
 if exist config\settings.json ( echo   - Menghapus config\settings.json... & del /f /q config\settings.json )
 if exist config\cameras.json ( echo   - Menghapus config\cameras.json... & del /f /q config\cameras.json )
 if exist config\serial_scanners.json ( echo   - Menghapus config\serial_scanners.json... & del /f /q config\serial_scanners.json )
+if exist config\hid_scanners.json ( echo   - Menghapus config\hid_scanners.json... & del /f /q config\hid_scanners.json )
 call :bar 100 "Reset fresh selesai!"
 echo.
 pause
@@ -321,7 +324,7 @@ if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR
 for %%D in (node_modules data logs records exports cctv_records) do (
   if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
 )
-for %%C in (settings.json cameras.json serial_scanners.json) do (
+for %%C in (settings.json cameras.json serial_scanners.json hid_scanners.json) do (
   if exist "config\%%C" ( echo   - Menghapus config\%%C... & del /f /q "config\%%C" )
 )
 call :bar 100 "Uninstall bersih selesai!"
@@ -349,7 +352,7 @@ if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR
 for %%D in (node_modules data logs records exports cctv_records config public mediamtx .git) do (
   if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
 )
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
   if exist "%%F" ( echo   - Menghapus %%F... & del /f /q "%%F" )
 )
 call :bar 100 "Uninstall total selesai!"

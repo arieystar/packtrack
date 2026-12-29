@@ -961,6 +961,75 @@ app.post('/api/cameras/discover', requireAdmin, async (req, res) => {
   }
 });
 
+const HID_CONFIG_PATH = path.join(CONFIG_DIR, 'hid_scanners.json');
+
+function loadHidConfig() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(HID_CONFIG_PATH, 'utf8'));
+    return {
+      server_url: String(raw.server_url || 'http://127.0.0.1:3000'),
+      scan_mode: raw.scan_mode === 'end' ? 'end' : 'start',
+      debounce_ms: Math.max(0, Number(raw.debounce_ms) || 1500),
+      devices: raw.devices && typeof raw.devices === 'object' ? raw.devices : {}
+    };
+  } catch {
+    return { server_url: 'http://127.0.0.1:3000', scan_mode: 'start', debounce_ms: 1500, devices: {} };
+  }
+}
+
+app.get('/api/hid/config', requireAdmin, (req, res) => {
+  const cfg = loadHidConfig();
+  const cams = loadCameras();
+  const camMap = new Map(cams.map(c => [c.id, c]));
+  const devices = Object.entries(cfg.devices).map(([deviceId, info]) => {
+    const cam = camMap.get(info.cam_id) || {};
+    return {
+      deviceId,
+      shortId: deviceId.length > 36 ? ('...' + deviceId.slice(-32)) : deviceId,
+      cam_id: info.cam_id,
+      meja: cam.meja || '',
+      zona: cam.zona || '',
+      paired_at: info.paired_at || '',
+      last_seen: info.last_seen || ''
+    };
+  });
+  res.json({ ok: true, scan_mode: cfg.scan_mode, devices });
+});
+
+app.post('/api/hid/unpair', requireAdmin, (req, res) => {
+  const deviceId = String((req.body && req.body.deviceId) || '').trim();
+  if (!deviceId) return res.status(400).json({ ok: false, error: 'deviceId wajib diisi.' });
+  const cfg = loadHidConfig();
+  if (!cfg.devices[deviceId]) {
+    return res.status(404).json({ ok: false, error: 'Device tidak ditemukan di hid_scanners.json.' });
+  }
+  delete cfg.devices[deviceId];
+  try {
+    fs.writeFileSync(HID_CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+    res.json({ ok: true, message: 'Pairing scanner berhasil diputus.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal menyimpan hid_scanners.json: ' + err.message });
+  }
+});
+
+app.post('/api/hid/pair-event', (req, res) => {
+  const ip = String(req.ip || req.socket.remoteAddress || '');
+  if (!ip.includes('127.0.0.1') && !ip.includes('::1')) {
+    return res.status(403).json({ ok: false, error: 'Hanya dari localhost.' });
+  }
+  const { deviceId, cam_id } = req.body || {};
+  const cam = loadCameras().find(c => c.id === cam_id);
+  if (!cam) return res.status(404).json({ ok: false, error: 'Kamera tidak ditemukan.' });
+  broadcastEvent({
+    type: 'hid_paired',
+    cam_id: cam.id,
+    meja: cam.meja || '',
+    zona: cam.zona || '',
+    deviceId: String(deviceId || '').slice(-24)
+  });
+  res.json({ ok: true });
+});
+
 app.post('/api/scan', (req, res) => {
   const { raw, resi: directResi, cam_id: directCam, scan_mode = 'start', repack = false } = req.body || {};
   const cameras = loadCameras();
@@ -969,16 +1038,16 @@ app.post('/api/scan', (req, res) => {
 
   if (raw) {
     const cleanRaw = String(raw).trim();
-    cam = cameras.find(c => c.enabled !== false && c.prefix && cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()))
-      || cameras.find(c => c.prefix && cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()));
+    cam = cameras.find(c => c.enabled !== false && c.prefix && cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()));
     if (!cam) {
-      broadcastEvent({ type: 'invalid', resi: cleanRaw, cam_id: '-', meja: 'Unknown', zona: '', error: `Prefix tidak dikenali: ${cleanRaw}` });
-      return res.status(400).json({ ok: false, invalid: true, error: `Prefix tidak dikenali: ${cleanRaw}` });
+      broadcastEvent({ type: 'invalid', resi: cleanRaw, cam_id: '-', meja: 'Unknown', zona: '', error: `Prefix tidak dikenali / kamera nonaktif: ${cleanRaw}` });
+      return res.status(400).json({ ok: false, invalid: true, error: `Prefix tidak dikenali / kamera nonaktif: ${cleanRaw}` });
     }
     resi = cleanRaw.slice(cam.prefix.length).trim();
   } else if (directResi && directCam) {
     cam = cameras.find(c => c.id === directCam);
     if (!cam) return res.status(400).json({ ok: false, error: `Kamera tidak ditemukan: ${directCam}` });
+    if (cam.enabled === false) return res.status(400).json({ ok: false, error: `Kamera/pos ${cam.id} sedang nonaktif.` });
     resi = String(directResi).trim();
   }
 

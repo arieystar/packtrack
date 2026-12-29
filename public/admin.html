@@ -765,6 +765,7 @@
       <div class="ch">
         <span>Edit Daftar Kamera / Pos &amp; Prefix Scanner (Tiap baris = 1 Pos · Bisa 1 Kamera untuk 2+ Pos)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button onclick="openHidPairingModal()" title="Cetak stiker barcode pairing per meja & lihat scanner USB yang terhubung">🏷️ Barcode Pairing Scanner</button>
           <button onclick="openCamScanModal()" title="Auto-detect kamera di switch lokal atau scan range IP tertentu">🔍 Scan Kamera Lokal</button>
           <button onclick="addCamRow(false)">+ Tambah Kamera (RTSP)</button>
           <button onclick="addCamRow(true)"
@@ -1581,7 +1582,186 @@
       renderDiscoveredCams();
       showMsg('camMsg', true, 'Kamera ' + cam.ip + ' ditambahkan sebagai ' + id + '. Lengkapi Meja/RTSP lalu klik "Simpan cameras.json".');
     }
+
+    // ===== CODE 128B BARCODE SVG GENERATOR & HID PAIRING MODAL =====
+    const CODE128_PATTERNS = [
+      '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+      '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+      '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+      '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+      '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+      '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+      '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+      '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+      '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+      '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+      '114131','311141','411131','211412','211214','211232','2331112'
+    ];
+
+    function renderCode128Svg(text, height = 52) {
+      const s = String(text || '');
+      const codes = [104]; // Start Code B
+      let checksum = 104;
+      for (let i = 0; i < s.length; i++) {
+        const v = s.charCodeAt(i) - 32;
+        if (v < 0 || v > 94) continue;
+        codes.push(v);
+        checksum += v * (codes.length - 1);
+      }
+      codes.push(checksum % 103);
+      codes.push(106); // Stop
+
+      let x = 10; // Quiet zone left
+      const rects = [];
+      for (const code of codes) {
+        const pat = CODE128_PATTERNS[code];
+        for (let i = 0; i < pat.length; i++) {
+          const w = Number(pat[i]);
+          if (i % 2 === 0) {
+            rects.push('<rect x="' + x + '" y="0" width="' + w + '" height="' + height + '" fill="#000"/>');
+          }
+          x += w;
+        }
+      }
+      const totalW = x + 10;
+      return '<svg viewBox="0 0 ' + totalW + ' ' + height + '" style="width:100%; max-width:260px; height:' + height + 'px; background:#fff; display:block; margin:0 auto;">' +
+        rects.join('') + '</svg>';
+    }
+
+    async function openHidPairingModal() {
+      document.getElementById('hidPairingModal').classList.add('open');
+      document.getElementById('hidPairMsg').className = 'msg';
+      renderPairingBarcodeCards();
+      await loadHidPairedDevices();
+    }
+
+    function closeHidPairingModal() {
+      document.getElementById('hidPairingModal').classList.remove('open');
+    }
+
+    async function loadHidPairedDevices() {
+      try {
+        const r = await fetch('/api/hid/config');
+        const d = await r.json();
+        const tbody = document.getElementById('hidPairedBody');
+        if (!d.ok || !d.devices.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280; padding:12px;">Belum ada scanner USB HID yang di-pair. Colok scanner lalu tembak salah satu barcode PAIR di bawah.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = d.devices.map(dev => {
+          const lok = formatLokasi(dev.meja, dev.zona);
+          const seen = dev.last_seen ? new Date(dev.last_seen).toLocaleString('id-ID') : '-';
+          return '<tr>' +
+            '<td style="font-family:Consolas,monospace; font-size:11px;" title="' + esc(dev.deviceId) + '">' + esc(dev.shortId) + '</td>' +
+            '<td><strong>' + esc(dev.cam_id) + '</strong></td>' +
+            '<td>' + esc(lok) + '</td>' +
+            '<td style="font-size:11.5px;">' + esc(seen) + '</td>' +
+            '<td><button class="del" onclick="unpairHidDevice(\'' + esc(dev.deviceId).replace(/'/g, "\\'") + '\')">Putus</button></td>' +
+            '</tr>';
+        }).join('');
+      } catch (err) {
+        showMsg('hidPairMsg', false, 'Gagal memuat daftar scanner HID: ' + err.message);
+      }
+    }
+
+    async function unpairHidDevice(deviceId) {
+      const r = await fetch('/api/hid/unpair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId })
+      });
+      const d = await r.json();
+      showMsg('hidPairMsg', d.ok, d.ok ? d.message : d.error);
+      if (d.ok) await loadHidPairedDevices();
+    }
+
+    function renderPairingBarcodeCards() {
+      const active = cfgCameras.filter(c => c.enabled !== false);
+      const wrap = document.getElementById('hidBarcodeCards');
+      if (!active.length) {
+        wrap.innerHTML = '<div style="color:#6b7280;">Belum ada kamera/pos aktif.</div>';
+        return;
+      }
+      wrap.innerHTML = active.map(c => {
+        const pairCode = 'PAIR|' + c.id;
+        const lok = formatLokasi(c.meja, c.zona);
+        return '<div style="border:1px dashed #94a3b8; border-radius:6px; padding:10px; background:#fff; text-align:center;">' +
+          '<div style="font-weight:700; font-size:13px; color:#0f172a;">' + esc(c.id) + ' · ' + esc(lok) + '</div>' +
+          '<div style="margin:8px 0;">' + renderCode128Svg(pairCode, 48) + '</div>' +
+          '<div style="font-family:Consolas,monospace; font-size:12px; color:#334155;">' + esc(pairCode) + '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    function printPairingBarcodes() {
+      const active = cfgCameras.filter(c => c.enabled !== false);
+      if (!active.length) return alert('Belum ada pos aktif untuk dicetak.');
+      const cardsHtml = active.map(c => {
+        const pairCode = 'PAIR|' + c.id;
+        const lok = formatLokasi(c.meja, c.zona);
+        return '<div style="border:1.5px dashed #334155; border-radius:8px; padding:14px; text-align:center; page-break-inside:avoid;">' +
+          '<div style="font-weight:700; font-size:15px; margin-bottom:2px;">' + esc(c.id) + '</div>' +
+          '<div style="font-size:13px; color:#334155; margin-bottom:10px;">' + esc(lok) + '</div>' +
+          renderCode128Svg(pairCode, 60) +
+          '<div style="font-family:Consolas,monospace; font-size:13px; margin-top:6px; font-weight:600;">' + esc(pairCode) + '</div>' +
+          '<div style="font-size:11px; color:#64748b; margin-top:4px;">Scan barcode ini untuk mengunci scanner ke pos ini</div>' +
+          '</div>';
+      }).join('');
+      const w = window.open('', '_blank', 'width=900,height=700');
+      w.document.write('<!DOCTYPE html><html><head><title>Cetak Barcode Pairing PackTrack</title>' +
+        '<style>body{font-family:Segoe UI,Arial,sans-serif;padding:20px;} .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;} @media print{button{display:none;}}</style>' +
+        '</head><body><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">' +
+        '<h2 style="margin:0;">Stiker Barcode Pairing Scanner Meja — PackTrack</h2>' +
+        '<button onclick="window.print()" style="padding:8px 14px;font-size:14px;cursor:pointer;">🖨️ Cetak</button></div>' +
+        '<div class="grid">' + cardsHtml + '</div></body></html>');
+      w.document.close();
+    }
   </script>
+
+  <!-- Modal Barcode Pairing Scanner USB HID -->
+  <div id="hidPairingModal" class="modal-bg" onclick="if(event.target===this) closeHidPairingModal()">
+    <div class="modal-card" style="max-width:860px;">
+      <div class="ch">
+        <span>Barcode Pairing Scanner USB-HID (Plug &amp; Play Tanpa Mode COM)</span>
+        <button onclick="closeHidPairingModal()" style="padding:2px 8px;">✕</button>
+      </div>
+      <div class="cb" style="display:flex; flex-direction:column; gap:12px; overflow-y:auto;">
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:10px; font-size:12.5px; color:#1e3a8a;">
+          <strong>Cara pakai:</strong> Biarkan scanner dalam mode default pabrik (USB Keyboard/HID). Jalankan layanan <code>packtrack-hid</code> (<code>node hid-bridge.js</code>), lalu tembak barcode <strong>PAIR|CAM-xx</strong> di bawah menggunakan scanner meja masing-masing.
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>Scanner USB-HID yang Sedang Ter-Pair:</strong>
+          <button onclick="loadHidPairedDevices()">↻ Refresh Daftar</button>
+        </div>
+        <div style="overflow-x:auto; border:1px solid #e5e7eb; border-radius:6px;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID Perangkat USB Windows</th>
+                <th>ID Pos</th>
+                <th>Meja / Zona</th>
+                <th>Scan Terakhir</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="hidPairedBody"></tbody>
+          </table>
+        </div>
+        <div id="hidPairMsg" class="msg" style="margin-top:0;"></div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #e5e7eb; padding-top:10px;">
+          <strong>Stiker Barcode Pairing per Pos (Siap Scan / Cetak):</strong>
+          <button class="pri" onclick="printPairingBarcodes()">🖨️ Cetak Semua Barcode Pairing</button>
+        </div>
+        <div id="hidBarcodeCards" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px;"></div>
+
+        <div style="display:flex; justify-content:flex-end; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button onclick="closeHidPairingModal()">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Scan Kamera Lokal / Range IP -->
   <div id="camScanModal" class="modal-bg" onclick="if(event.target===this) closeCamScanModal()">

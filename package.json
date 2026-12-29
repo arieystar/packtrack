@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "record": "node recorder.js",
-    "cleanup": "node cleanup.js"
+    "cleanup": "node cleanup.js",
+    "hid": "node hid-bridge.js"
   },
   "dependencies": {
     "express": "^4.21.0"
