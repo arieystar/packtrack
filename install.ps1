@@ -92,6 +92,7 @@ if (-not $UiWindow) {
 }
 
 $Host.UI.RawUI.WindowTitle = 'PackTrack VMS v10 - Installer & Manager'
+try {
 Clear-Host
 
 Write-Host '============================================================' -ForegroundColor Cyan
@@ -176,6 +177,12 @@ if (-not (Test-Path $InstallDir)) {
 
 Show-Bar 55 'Menyalin file aplikasi...'
 if ($IsInstalled) {
+  if (Get-Command pm2 -ErrorAction SilentlyContinue) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    pm2 stop packtrack-server packtrack-recorder packtrack-cleanup packtrack-hid packtrack-serial *> $null
+    $ErrorActionPreference = $prevEap
+  }
   $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
   foreach ($f in $CodeFiles) {
     $src = Join-Path $SrcRoot $f
@@ -214,11 +221,13 @@ if ($IsInstalled) {
   Show-Bar 85 'Memperbarui paket npm...'
   Push-Location $InstallDir
   try {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     npm install --no-audit --no-fund
     Show-Bar 95 'Me-restart layanan PM2...'
     if (Get-Command pm2 -ErrorAction SilentlyContinue) {
       pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
-      pm2 describe packtrack-hid *> $null
+      $hidCheck = pm2 describe packtrack-hid 2>&1
       if ($LASTEXITCODE -eq 0) {
         pm2 restart packtrack-hid
       } else {
@@ -227,6 +236,7 @@ if ($IsInstalled) {
       }
       pm2 status
     }
+    $ErrorActionPreference = $prevEap
   }
   finally {
     Pop-Location
@@ -241,4 +251,12 @@ else {
   Write-Host ''
   $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
   & cmd.exe /c "`"$BatPath`""
+}
+}
+catch {
+  Write-Host ''
+  Write-Host "[ERROR] Proses gagal: $($_.Exception.Message)" -ForegroundColor Red
+  Write-Host ($_.ScriptStackTrace) -ForegroundColor DarkGray
+  Write-Host ''
+  Read-Host 'Tekan ENTER untuk menutup'
 }
