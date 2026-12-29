@@ -106,11 +106,10 @@ if errorlevel 1 (
 echo.
 call :bar 75 "Menyiapkan PIN Keamanan Admin & layanan 24 jam via PM2..."
 set "SHOW_PIN="
-for /f "tokens=*" %%P in ('powershell -NoProfile -Command "$sp = 'config\settings.json'; if (Test-Path $sp) { try { $j = Get-Content $sp -Raw | ConvertFrom-Json; if ($j.admin_pin) { Write-Output ('HAS:' + $j.admin_pin); exit 0 } } catch {} }; Write-Output 'NEED_PIN'"') do set "PIN_STATE=%%P"
-if not "%PIN_STATE%"=="NEED_PIN" goto SKIP_PIN
+if exist "config\settings.json" goto SKIP_PIN
 set "NEW_PIN="
 set /p NEW_PIN=Buat PIN Admin baru ^(Tekan ENTER untuk acak 6 digit otomatis^): 
-for /f "tokens=*" %%F in ('powershell -NoProfile -Command "$pin = ($env:NEW_PIN + '').Trim(); if (-not $pin) { $pin = [string](Get-Random -Minimum 100000 -Maximum 999999) }; $sp = 'config\settings.json'; if (Test-Path $sp) { $j = Get-Content $sp -Raw | ConvertFrom-Json } else { $j = [pscustomobject]@{ port=3000; record_root='./records'; export_dir='./exports'; segment_minutes=15; max_usage_pct=85; target_usage_pct=80; watermark_font='C:/Windows/Fonts/arial.ttf'; recording_mode='auto'; schedule_enabled=$false; schedule_start='08:00'; schedule_end='17:30'; schedule_days=@(1,2,3,4,5,6); duplicate_check=$true; dup_debounce_sec=5; min_resi_length=5; repack_keyword='REPACK'; export_retention_days=30; admin_pin='' } }; $j.admin_pin = $pin; [System.IO.File]::WriteAllText($sp, ($j | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false)); Write-Output $pin"') do set "SHOW_PIN=%%F"
+for /f "tokens=*" %%F in ('powershell -NoProfile -Command "$pin = ($env:NEW_PIN + '').Trim(); if (-not $pin) { $pin = [string](Get-Random -Minimum 100000 -Maximum 999999) }; $sp = 'config\settings.json'; $j = [pscustomobject]@{ port=3000; record_root='./records'; export_dir='./exports'; segment_minutes=15; max_usage_pct=85; target_usage_pct=80; watermark_font='C:/Windows/Fonts/arial.ttf'; recording_mode='auto'; schedule_enabled=$false; schedule_start='08:00'; schedule_end='17:30'; schedule_days=@(1,2,3,4,5,6); duplicate_check=$true; dup_debounce_sec=5; min_resi_length=5; repack_keyword='REPACK'; export_retention_days=30; admin_pin=$pin }; [System.IO.File]::WriteAllText($sp, ($j | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false)); Write-Output $pin"') do set "SHOW_PIN=%%F"
 :SKIP_PIN
 
 where pm2 >nul 2>nul
@@ -125,10 +124,11 @@ call pm2 start cleanup.js --name packtrack-cleanup
 call pm2-startup install >nul 2>nul
 call pm2 save --force
 
+call :detect_port
 echo.
-call :bar 90 "Membuka port Windows Firewall (3000 & 8889)..."
-netsh advfirewall firewall delete rule name="PackTrack Web 3000" >nul 2>&1
-netsh advfirewall firewall add rule name="PackTrack Web 3000" dir=in action=allow protocol=TCP localport=3000 >nul
+call :bar 90 "Membuka port Windows Firewall (%APP_PORT% & 8889)..."
+netsh advfirewall firewall delete rule name="PackTrack Web %APP_PORT%" >nul 2>&1
+netsh advfirewall firewall add rule name="PackTrack Web %APP_PORT%" dir=in action=allow protocol=TCP localport=%APP_PORT% >nul
 netsh advfirewall firewall delete rule name="PackTrack MediaMTX 8889" >nul 2>&1
 netsh advfirewall firewall add rule name="PackTrack MediaMTX 8889" dir=in action=allow protocol=TCP localport=8889 >nul
 
@@ -139,27 +139,28 @@ echo ============================================================
 echo   PACKTRACK VMS v10 BERHASIL DIINSTALL ^& AKTIF!
 echo ============================================================
 echo   Buka di PC Server ini:
-echo     Admin Dashboard : http://localhost:3000/admin.html
+echo     Admin Dashboard : http://localhost:%APP_PORT%/admin.html
 if not "%SHOW_PIN%"=="" (
   echo     PIN Admin Baru  : %SHOW_PIN%  ^(Catat! Bisa diubah di Tab 2 admin.html^)
 )
-echo     Layar TV Pantau : http://localhost:3000/display.html
+echo     Layar TV Pantau : http://localhost:%APP_PORT%/display.html
 if not "%LAN_IP%"=="" (
   echo.
   echo   Buka dari HP Meja / TV / PC Lain di Wi-Fi yang sama:
-  echo     Scanner HP Meja : http://%LAN_IP%:3000/scanner.html
-  echo     Layar TV Lain   : http://%LAN_IP%:3000/display.html
-  echo     Admin Jarak Jauh: http://%LAN_IP%:3000/admin.html
+  echo     Scanner HP Meja : http://%LAN_IP%:%APP_PORT%/scanner.html
+  echo     Layar TV Lain   : http://%LAN_IP%:%APP_PORT%/display.html
+  echo     Admin Jarak Jauh: http://%LAN_IP%:%APP_PORT%/admin.html
 )
 echo ============================================================
 call pm2 status
-start "" "http://localhost:3000/admin.html"
+start "" "http://localhost:%APP_PORT%/admin.html"
 pause
 goto MAIN_MENU
 
 :RESTART_PM2
 echo.
 call pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
+call pm2 restart packtrack-serial >nul 2>nul
 call pm2 status
 pause
 goto MAIN_MENU
@@ -167,6 +168,7 @@ goto MAIN_MENU
 :STATUS_AND_IP
 echo.
 call :detect_ip
+call :detect_port
 where pm2 >nul 2>nul
 if errorlevel 1 (
   echo [INFO] PM2 belum terinstall. Jalankan menu [1] terlebih dahulu.
@@ -174,10 +176,10 @@ if errorlevel 1 (
   call pm2 status
 )
 echo.
-echo Alamat Akses PC Ini : http://localhost:3000/admin.html
+echo Alamat Akses PC Ini : http://localhost:%APP_PORT%/admin.html
 if not "%LAN_IP%"=="" (
-  echo Alamat HP Meja - LAN: http://%LAN_IP%:3000/scanner.html
-  echo Alamat TV - LAN     : http://%LAN_IP%:3000/display.html
+  echo Alamat HP Meja - LAN: http://%LAN_IP%:%APP_PORT%/scanner.html
+  echo Alamat TV - LAN     : http://%LAN_IP%:%APP_PORT%/display.html
 )
 pause
 goto MAIN_MENU
@@ -255,7 +257,9 @@ if not errorlevel 1 (
 )
 echo   - Menghentikan sisa proses Node/FFmpeg di folder ini...
 powershell -NoProfile -Command "$d = '%APP_DIR%'; Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('node.exe','ffmpeg.exe','mediamtx.exe') -and $_.CommandLine -and ($_.CommandLine -like ('*' + $d + '*') -or $_.CommandLine -like '*PM2*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>nul
+call :detect_port
 call :bar 45 "Menghapus aturan Windows Firewall..."
+netsh advfirewall firewall delete rule name="PackTrack Web %APP_PORT%" >nul 2>&1
 netsh advfirewall firewall delete rule name="PackTrack Web 3000" >nul 2>&1
 netsh advfirewall firewall delete rule name="PackTrack MediaMTX 8889" >nul 2>&1
 exit /b 0
@@ -393,6 +397,16 @@ exit /b 0
 
 :bar
 powershell -NoProfile -Command "$p = [Math]::Max(0, [Math]::Min(100, [int]'%~1')); $f = [int][Math]::Round(($p/100)*20); $b = ('#'*$f) + ('-'*(20-$f)); Write-Host ('  [' + $b + '] ' + $p + '%%  %~2') -ForegroundColor Cyan"
+exit /b 0
+
+:detect_port
+set "APP_PORT=3000"
+if exist "%TEMP%\pt_port.txt" del /f /q "%TEMP%\pt_port.txt" >nul 2>nul
+powershell -NoProfile -Command "if (Test-Path 'config\settings.json') { try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.port) { [System.IO.File]::WriteAllText($env:TEMP + '\pt_port.txt', [string]$j.port) } } catch {} }" >nul 2>nul
+if exist "%TEMP%\pt_port.txt" (
+  set /p APP_PORT=<"%TEMP%\pt_port.txt"
+  del /f /q "%TEMP%\pt_port.txt" >nul 2>nul
+)
 exit /b 0
 
 :detect_ip

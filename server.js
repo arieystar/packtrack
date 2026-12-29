@@ -36,6 +36,25 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(SETTINGS_PATH)) {
   fs.writeFileSync(SETTINGS_PATH, JSON.stringify(DEFAULT_SETTINGS, null, 2), 'utf8');
 }
+if (!fs.existsSync(CONFIG_PATH)) {
+  const defaultCameras = [
+    {
+      id: 'CAM-01',
+      meja: 'Meja 1',
+      zona: 'Zona A (Kiri)',
+      osd: 'CAM-01 MEJA 1A',
+      brand: 'hikvision',
+      ip: '192.168.1.101',
+      port_poe: 1,
+      prefix: 'C01|',
+      record_from: '',
+      enabled: false,
+      rtsp: 'rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/101',
+      rtsp_sub: 'rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/102'
+    }
+  ];
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(defaultCameras, null, 2), 'utf8');
+}
 
 // ===== DATABASE LAYER: Native node:sqlite (Node 22.5+/24) + Auto JSON Fallback (Node 20) =====
 function createStore(dataDir) {
