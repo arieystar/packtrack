@@ -4,10 +4,10 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $RepoOwner = 'arieystar'
-$RepoName  = 'packtrack'
-$Branch    = 'main'
+$RepoName = 'packtrack'
+$Branch = 'main'
 $RawScript = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch/install.ps1"
-$ZipUrl    = "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/$Branch.zip"
+$ZipUrl = "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/$Branch.zip"
 
 function Show-Bar([int]$Pct, [string]$Text) {
   $Pct = [Math]::Max(0, [Math]::Min(100, $Pct))
@@ -18,50 +18,53 @@ function Show-Bar([int]$Pct, [string]$Text) {
 }
 
 function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
-  $resp = $null
   for ($try = 1; $try -le 3; $try++) {
+    $resp = $null
+    $inStream = $null
+    $outStream = $null
     try {
       $req = [System.Net.HttpWebRequest]::Create($Url)
       $req.UserAgent = 'PackTrack-Installer'
+      $req.Timeout = 15000
+      $req.ReadWriteTimeout = 15000
       $resp = $req.GetResponse()
-      break
-    } catch {
-      if ($try -eq 3) { throw }
-      Write-Host "  [!] Koneksi/DNS gagal (percobaan $try/3), mencoba lagi..." -ForegroundColor Yellow
-      Start-Sleep -Seconds 2
-    }
-  }
-  $total = $resp.ContentLength
-  $inStream = $resp.GetResponseStream()
-  $outStream = [System.IO.File]::Create($OutFile)
-  $buf = New-Object byte[] 32768
-  $readTotal = 0L
-  $lastTick = [Environment]::TickCount
-  try {
-    while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
-      $outStream.Write($buf, 0, $n)
-      $readTotal += $n
-      $now = [Environment]::TickCount
-      if (($now - $lastTick) -ge 120) {
-        $lastTick = $now
-        $mb = ($readTotal / 1MB).ToString('0.00')
-        if ($total -gt 0) {
-          $pct = [int][Math]::Min(100, ($readTotal * 100) / $total)
-          $totMb = ($total / 1MB).ToString('0.00')
-          $fill = [int][Math]::Round(($pct / 100) * 20)
-          $bar = ('#' * $fill) + ('-' * (20 - $fill))
-          Write-Host ("`r  [{0}] {1,3}%  {2} ({3}/{4} MB)   " -f $bar, $pct, $Label, $mb, $totMb) -NoNewline -ForegroundColor Yellow
-        } else {
-          Write-Host ("`r  [mengunduh...]  {0} ({1} MB diterima)   " -f $Label, $mb) -NoNewline -ForegroundColor Yellow
+      $total = $resp.ContentLength
+      $inStream = $resp.GetResponseStream()
+      $outStream = [System.IO.File]::Create($OutFile)
+      $buf = New-Object byte[] 32768
+      $readTotal = 0L
+      $lastTick = [Environment]::TickCount
+      while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+        $outStream.Write($buf, 0, $n)
+        $readTotal += $n
+        $now = [Environment]::TickCount
+        if (($now - $lastTick) -ge 120) {
+          $lastTick = $now
+          $mb = ($readTotal / 1MB).ToString('0.00')
+          if ($total -gt 0) {
+            $pct = [int][Math]::Min(100, ($readTotal * 100) / $total)
+            $totMb = ($total / 1MB).ToString('0.00')
+            $fill = [int][Math]::Round(($pct / 100) * 20)
+            $bar = ('#' * $fill) + ('-' * (20 - $fill))
+            Write-Host ("`r  [{0}] {1,3}%  {2} ({3}/{4} MB)   " -f $bar, $pct, $Label, $mb, $totMb) -NoNewline -ForegroundColor Yellow
+          } else {
+            Write-Host ("`r  [mengunduh...]  {0} ({1} MB diterima)   " -f $Label, $mb) -NoNewline -ForegroundColor Yellow
+          }
         }
       }
+      $mbFinal = ($readTotal / 1MB).ToString('0.00')
+      Write-Host ("`r  [####################] 100%  {0} ({1} MB)          " -f $Label, $mbFinal) -ForegroundColor Green
+      return
+    } catch {
+      if ($try -eq 3) { throw }
+      Write-Host ""
+      Write-Host "  [!] Koneksi/unduhan terputus (percobaan $try/3), mencoba lagi..." -ForegroundColor Yellow
+      Start-Sleep -Seconds 2
+    } finally {
+      if ($outStream) { $outStream.Dispose() }
+      if ($inStream) { $inStream.Dispose() }
+      if ($resp) { $resp.Dispose() }
     }
-    $mbFinal = ($readTotal / 1MB).ToString('0.00')
-    Write-Host ("`r  [####################] 100%  {0} ({1} MB)          " -f $Label, $mbFinal) -ForegroundColor Green
-  } finally {
-    $outStream.Dispose()
-    $inStream.Dispose()
-    $resp.Dispose()
   }
 }
 
@@ -76,7 +79,8 @@ if (-not $UiWindow) {
         Invoke-WebRequest -Uri $u -OutFile $Runner -UseBasicParsing
         $ok = $true
         break
-      } catch {
+      }
+      catch {
         Start-Sleep -Seconds 1
       }
     }
@@ -137,16 +141,19 @@ if ($IsInstalled) {
       return
     }
     Write-Host '[!] PACKTRACK.bat tidak ditemukan, lanjut ke mode update...' -ForegroundColor Yellow
-  } elseif ($act -eq '0') {
+  }
+  elseif ($act -eq '0') {
     return
-  } elseif ($act -ne '2') {
+  }
+  elseif ($act -ne '2') {
     Write-Host '[!] Pilihan tidak valid.' -ForegroundColor Red
     Read-Host 'Tekan ENTER untuk menutup'
     return
   }
-} else {
+}
+else {
   Write-Host -NoNewline '  Status: '
-  Write-Host ' BELUM TERINSTALL ' -BackgroundColor DarkYellow -ForegroundColor White -NoNewline
+  Write-Host ' BELUM TERINSTALL ' -BackgroundColor DarkRed -ForegroundColor White -NoNewline
   Write-Host "  (Target: $InstallDir)" -ForegroundColor Gray
   Write-Host ''
 }
@@ -156,7 +163,7 @@ $TempExt = Join-Path $env:TEMP 'packtrack_github_ext'
 if (Test-Path $TempZip) { Remove-Item $TempZip -Force }
 if (Test-Path $TempExt) { Remove-Item $TempExt -Recurse -Force }
 
-Show-Bar 10 "Mengunduh paket dari GitHub ($RepoOwner/$RepoName)..."
+Show-Bar 10 "Mengunduh paket dari GitHub ($RepoName)..."
 Get-FileWithProgress -Url $ZipUrl -OutFile $TempZip -Label 'packtrack-main.zip'
 
 Show-Bar 35 'Mengekstrak arsip paket...'
@@ -186,7 +193,8 @@ if ($IsInstalled) {
       Copy-Item "$srcDir\*" $dstDir -Recurse -Force
     }
   }
-} else {
+}
+else {
   Get-ChildItem -Path $SrcRoot -Force | ForEach-Object {
     Write-Host "    -> $($_.Name)" -ForegroundColor Gray
     Copy-Item $_.FullName $InstallDir -Recurse -Force
@@ -212,14 +220,16 @@ if ($IsInstalled) {
       pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
       pm2 status
     }
-  } finally {
+  }
+  finally {
     Pop-Location
   }
   Show-Bar 100 'Update selesai!'
   Write-Host ''
   Write-Host "[SELESAI] PackTrack di $InstallDir berhasil di-update ke versi terbaru!" -ForegroundColor Green
   Read-Host 'Tekan ENTER untuk menutup'
-} else {
+}
+else {
   Show-Bar 100 'Siap menjalankan setup PackTrack.bat...'
   Write-Host ''
   $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
