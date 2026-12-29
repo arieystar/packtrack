@@ -9,6 +9,52 @@ $Branch    = 'main'
 $RawScript = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch/install.ps1"
 $ZipUrl    = "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/$Branch.zip"
 
+function Show-Bar([int]$Pct, [string]$Text) {
+  $Pct = [Math]::Max(0, [Math]::Min(100, $Pct))
+  $w = 24
+  $fill = [int][Math]::Round(($Pct / 100) * $w)
+  $bar = ('#' * $fill) + ('-' * ($w - $fill))
+  Write-Host ("  [{0}] {1,3}%  {2}" -f $bar, $Pct, $Text) -ForegroundColor Cyan
+}
+
+function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
+  $req = [System.Net.HttpWebRequest]::Create($Url)
+  $req.UserAgent = 'PackTrack-Installer'
+  $resp = $req.GetResponse()
+  $total = $resp.ContentLength
+  $inStream = $resp.GetResponseStream()
+  $outStream = [System.IO.File]::Create($OutFile)
+  $buf = New-Object byte[] 32768
+  $readTotal = 0L
+  $lastTick = [Environment]::TickCount
+  try {
+    while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+      $outStream.Write($buf, 0, $n)
+      $readTotal += $n
+      $now = [Environment]::TickCount
+      if (($now - $lastTick) -ge 120) {
+        $lastTick = $now
+        $mb = ($readTotal / 1MB).ToString('0.00')
+        if ($total -gt 0) {
+          $pct = [int][Math]::Min(100, ($readTotal * 100) / $total)
+          $totMb = ($total / 1MB).ToString('0.00')
+          $fill = [int][Math]::Round(($pct / 100) * 20)
+          $bar = ('#' * $fill) + ('-' * (20 - $fill))
+          Write-Host ("`r  [{0}] {1,3}%  {2} ({3}/{4} MB)   " -f $bar, $pct, $Label, $mb, $totMb) -NoNewline -ForegroundColor Yellow
+        } else {
+          Write-Host ("`r  [mengunduh...]  {0} ({1} MB diterima)   " -f $Label, $mb) -NoNewline -ForegroundColor Yellow
+        }
+      }
+    }
+    $mbFinal = ($readTotal / 1MB).ToString('0.00')
+    Write-Host ("`r  [####################] 100%  {0} ({1} MB)          " -f $Label, $mbFinal) -ForegroundColor Green
+  } finally {
+    $outStream.Dispose()
+    $inStream.Dispose()
+    $resp.Dispose()
+  }
+}
+
 # Selalu buka di jendela PowerShell baru (Administrator) agar tampilan rapi & tidak mengotori terminal asal
 if (-not $UiWindow) {
   $Runner = Join-Path $env:TEMP 'packtrack_runner.ps1'
@@ -86,10 +132,10 @@ $TempExt = Join-Path $env:TEMP 'packtrack_github_ext'
 if (Test-Path $TempZip) { Remove-Item $TempZip -Force }
 if (Test-Path $TempExt) { Remove-Item $TempExt -Recurse -Force }
 
-Write-Host "[1/3] Mengunduh versi terbaru dari GitHub ($RepoOwner/$RepoName)..."
-Invoke-WebRequest -Uri $ZipUrl -OutFile $TempZip -UseBasicParsing
+Show-Bar 10 "Mengunduh paket dari GitHub ($RepoOwner/$RepoName)..."
+Get-FileWithProgress -Url $ZipUrl -OutFile $TempZip -Label 'packtrack-main.zip'
 
-Write-Host '[2/3] Mengekstrak paket...'
+Show-Bar 35 'Mengekstrak arsip paket...'
 Expand-Archive -Path $TempZip -DestinationPath $TempExt -Force
 $SrcRoot = (Get-ChildItem -Path $TempExt -Directory | Select-Object -First 1).FullName
 
@@ -97,26 +143,33 @@ if (-not (Test-Path $InstallDir)) {
   New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 }
 
-Write-Host '[3/3] Menyalin file aplikasi...'
+Show-Bar 55 'Menyalin file aplikasi...'
 if ($IsInstalled) {
   $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
   foreach ($f in $CodeFiles) {
     $src = Join-Path $SrcRoot $f
-    if (Test-Path $src) { Copy-Item $src (Join-Path $InstallDir $f) -Force }
+    if (Test-Path $src) {
+      Write-Host "    -> $f" -ForegroundColor Gray
+      Copy-Item $src (Join-Path $InstallDir $f) -Force
+    }
   }
   foreach ($dir in @('public', 'mediamtx')) {
     $srcDir = Join-Path $SrcRoot $dir
     $dstDir = Join-Path $InstallDir $dir
     if (Test-Path $srcDir) {
       if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+      Write-Host "    -> $dir\" -ForegroundColor Gray
       Copy-Item "$srcDir\*" $dstDir -Recurse -Force
     }
   }
 } else {
-  Copy-Item "$SrcRoot\*" $InstallDir -Recurse -Force
+  Get-ChildItem -Path $SrcRoot -Force | ForEach-Object {
+    Write-Host "    -> $($_.Name)" -ForegroundColor Gray
+    Copy-Item $_.FullName $InstallDir -Recurse -Force
+  }
 }
 
-# Hanya hapus file developer jika bukan folder repo .git
+Show-Bar 75 'Membersihkan file sementara...'
 if (-not (Test-Path (Join-Path $InstallDir '.git'))) {
   foreach ($unused in @('.gitignore', 'BUILD_RELEASE.bat', 'install.ps1')) {
     $p = Join-Path $InstallDir $unused
@@ -126,11 +179,11 @@ if (-not (Test-Path (Join-Path $InstallDir '.git'))) {
 Remove-Item $TempZip, $TempExt -Recurse -Force -ErrorAction SilentlyContinue
 
 if ($IsInstalled) {
-  Write-Host ''
-  Write-Host 'Memperbarui dependensi npm & me-restart layanan PM2...' -ForegroundColor Cyan
+  Show-Bar 85 'Memperbarui paket npm...'
   Push-Location $InstallDir
   try {
     npm install --no-audit --no-fund
+    Show-Bar 95 'Me-restart layanan PM2...'
     if (Get-Command pm2 -ErrorAction SilentlyContinue) {
       pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
       pm2 status
@@ -138,12 +191,13 @@ if ($IsInstalled) {
   } finally {
     Pop-Location
   }
+  Show-Bar 100 'Update selesai!'
   Write-Host ''
   Write-Host "[SELESAI] PackTrack di $InstallDir berhasil di-update ke versi terbaru!" -ForegroundColor Green
   Read-Host 'Tekan ENTER untuk menutup'
 } else {
+  Show-Bar 100 'Siap menjalankan setup PackTrack.bat...'
   Write-Host ''
-  Write-Host 'Menjalankan setup PackTrack...' -ForegroundColor Cyan
   $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
   & cmd.exe /c "`"$BatPath`""
 }

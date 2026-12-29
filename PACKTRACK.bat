@@ -56,21 +56,21 @@ goto MAIN_MENU
 
 :FULL_INSTALL
 echo.
-echo [1/4] Mengecek kebutuhan sistem (Node.js ^& FFmpeg)...
+call :bar 10 "Mengecek Node.js..."
 where node >nul 2>nul
 if errorlevel 1 (
   echo [INFO] Node.js belum terinstall. Menginstall otomatis...
   where winget >nul 2>nul
   if not errorlevel 1 (
-    winget install OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements >nul 2>nul
+    winget install OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements
     call :refresh_path
   )
   where node >nul 2>nul
   if errorlevel 1 (
     echo [INFO] Mengunduh installer resmi Node.js v22 LTS dari nodejs.org...
-    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $v = ((Invoke-RestMethod 'https://nodejs.org/dist/index.json') | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1).version; if (-not $v) { $v = 'v22.14.0' }; $url = \"https://nodejs.org/dist/$v/node-$v-x64.msi\"; Write-Host \"Mengunduh $url ...\"; Invoke-WebRequest -Uri $url -OutFile \"$env:TEMP\node-lts.msi\" -UseBasicParsing"
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $v = ((Invoke-RestMethod 'https://nodejs.org/dist/index.json') | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1).version; if (-not $v) { $v = 'v22.14.0' }; $url = \"https://nodejs.org/dist/$v/node-$v-x64.msi\"; $req = [System.Net.HttpWebRequest]::Create($url); $resp = $req.GetResponse(); $tot = $resp.ContentLength; $in = $resp.GetResponseStream(); $out = [System.IO.File]::Create(\"$env:TEMP\node-lts.msi\"); $buf = New-Object byte[] 32768; $rd = 0L; $t = [Environment]::TickCount; while(($n = $in.Read($buf,0,$buf.Length)) -gt 0){ $out.Write($buf,0,$n); $rd += $n; if(([Environment]::TickCount - $t) -ge 150){ $t = [Environment]::TickCount; $pct = if($tot -gt 0){ [int](($rd*100)/$tot) } else { 0 }; Write-Host (\"`r    Mengunduh Node.js $v : $pct% ({0:0.0} MB)   \" -f ($rd/1MB)) -NoNewline } }; Write-Host \"`r    Mengunduh Node.js $v : 100% selesai!          \"; $out.Dispose(); $in.Dispose(); $resp.Dispose()"
     if exist "%TEMP%\node-lts.msi" (
-      echo [INFO] Menginstall Node.js v22 LTS...
+      echo [INFO] Menjalankan installer Node.js v22 LTS...
       msiexec /i "%TEMP%\node-lts.msi" /passive /norestart
       del /f /q "%TEMP%\node-lts.msi" >nul 2>nul
       call :refresh_path
@@ -85,18 +85,19 @@ if errorlevel 1 (
 )
 for /f "tokens=*" %%v in ('node -v') do echo [OK] Node.js: %%v
 
+call :bar 30 "Mengecek FFmpeg..."
 where ffmpeg >nul 2>nul
 if errorlevel 1 (
   echo [INFO] FFmpeg belum terinstall. Menginstall otomatis...
   where winget >nul 2>nul
   if not errorlevel 1 (
-    winget install Gyan.FFmpeg --source winget --accept-package-agreements --accept-source-agreements >nul 2>nul
+    winget install Gyan.FFmpeg --source winget --accept-package-agreements --accept-source-agreements
     call :refresh_path
   )
   where ffmpeg >nul 2>nul
   if errorlevel 1 (
     echo [INFO] Mengunduh FFmpeg stabil terbaru ke C:\ffmpeg\bin...
-    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $zip = \"$env:TEMP\ffmpeg.zip\"; $ext = \"$env:TEMP\ffmpeg_ext\"; if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }; Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile $zip -UseBasicParsing; Expand-Archive -Path $zip -DestinationPath $ext -Force; New-Item -ItemType Directory -Path 'C:\ffmpeg\bin' -Force | Out-Null; $bin = (Get-ChildItem -Path $ext -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).DirectoryName; Copy-Item \"$bin\*.exe\" 'C:\ffmpeg\bin\' -Force; Remove-Item $zip,$ext -Recurse -Force; $mp = [Environment]::GetEnvironmentVariable('Path','Machine'); if ($mp -notlike '*C:\ffmpeg\bin*') { [Environment]::SetEnvironmentVariable('Path', $mp.TrimEnd(';') + ';C:\ffmpeg\bin', 'Machine') }"
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $zip = \"$env:TEMP\ffmpeg.zip\"; $ext = \"$env:TEMP\ffmpeg_ext\"; if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }; $req = [System.Net.HttpWebRequest]::Create('https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'); $resp = $req.GetResponse(); $tot = $resp.ContentLength; $in = $resp.GetResponseStream(); $out = [System.IO.File]::Create($zip); $buf = New-Object byte[] 32768; $rd = 0L; $t = [Environment]::TickCount; while(($n = $in.Read($buf,0,$buf.Length)) -gt 0){ $out.Write($buf,0,$n); $rd += $n; if(([Environment]::TickCount - $t) -ge 150){ $t = [Environment]::TickCount; $pct = if($tot -gt 0){ [int](($rd*100)/$tot) } else { 0 }; Write-Host (\"`r    Mengunduh FFmpeg: $pct% ({0:0.0} MB)   \" -f ($rd/1MB)) -NoNewline } }; Write-Host \"`r    Mengunduh FFmpeg: 100% selesai!          \"; $out.Dispose(); $in.Dispose(); $resp.Dispose(); Write-Host '    Mengekstrak FFmpeg ke C:\ffmpeg\bin...'; Expand-Archive -Path $zip -DestinationPath $ext -Force; New-Item -ItemType Directory -Path 'C:\ffmpeg\bin' -Force | Out-Null; $bin = (Get-ChildItem -Path $ext -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).DirectoryName; Copy-Item \"$bin\*.exe\" 'C:\ffmpeg\bin\' -Force; Remove-Item $zip,$ext -Recurse -Force; $mp = [Environment]::GetEnvironmentVariable('Path','Machine'); if ($mp -notlike '*C:\ffmpeg\bin*') { [Environment]::SetEnvironmentVariable('Path', $mp.TrimEnd(';') + ';C:\ffmpeg\bin', 'Machine') }"
     call :refresh_path
   )
   where ffmpeg >nul 2>nul
@@ -109,7 +110,7 @@ if errorlevel 1 (
 echo [OK] FFmpeg terdeteksi.
 
 echo.
-echo [2/4] Menyiapkan folder kerja ^& paket npm...
+call :bar 50 "Menyiapkan folder kerja & paket npm..."
 if not exist package.json (
   echo [ERROR] File aplikasi ^(package.json / server.js^) tidak ditemukan di "%APP_DIR%"!
   echo Silakan ekstrak ulang PackTrack-v10-Release.zip.
@@ -134,7 +135,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Menyiapkan PIN Keamanan Admin ^& layanan 24 jam via PM2...
+call :bar 75 "Menyiapkan PIN Keamanan Admin & layanan 24 jam via PM2..."
 set "SHOW_PIN="
 for /f "tokens=*" %%P in ('powershell -NoProfile -Command "$sp = 'config\settings.json'; if (Test-Path $sp) { try { $j = Get-Content $sp -Raw | ConvertFrom-Json; if ($j.admin_pin) { Write-Output ('HAS:' + $j.admin_pin); exit 0 } } catch {} }; Write-Output 'NEED_PIN'"') do set "PIN_STATE=%%P"
 if not "%PIN_STATE%"=="NEED_PIN" goto SKIP_PIN
@@ -156,13 +157,14 @@ call pm2-startup install >nul 2>nul
 call pm2 save --force
 
 echo.
-echo [4/4] Membuka port Windows Firewall (3000 ^& 8889)...
+call :bar 90 "Membuka port Windows Firewall (3000 & 8889)..."
 netsh advfirewall firewall delete rule name="PackTrack Web 3000" >nul 2>&1
 netsh advfirewall firewall add rule name="PackTrack Web 3000" dir=in action=allow protocol=TCP localport=3000 >nul
 netsh advfirewall firewall delete rule name="PackTrack MediaMTX 8889" >nul 2>&1
 netsh advfirewall firewall add rule name="PackTrack MediaMTX 8889" dir=in action=allow protocol=TCP localport=8889 >nul
 
 call :detect_ip
+call :bar 100 "Instalasi & aktivasi selesai!"
 echo.
 echo ============================================================
 echo   PACKTRACK VMS v10 BERHASIL DIINSTALL ^& AKTIF!
@@ -271,24 +273,28 @@ goto UNINSTALL_MENU
 
 :STOP_SERVICES
 echo.
-echo Menghentikan layanan PM2, proses Node/FFmpeg ^& menghapus auto-startup...
+call :bar 20 "Menghentikan layanan PM2, proses Node/FFmpeg & auto-startup..."
 where pm2 >nul 2>nul
 if not errorlevel 1 (
+  echo   - Menghapus daftar proses PM2...
   call pm2 delete all >nul 2>nul
   call pm2 save --force >nul 2>nul
+  echo   - Menghapus auto-startup Windows...
   call pm2-startup uninstall >nul 2>nul
+  echo   - Mematikan daemon PM2...
   call pm2 kill >nul 2>nul
 )
+echo   - Menghentikan sisa proses Node/FFmpeg di folder ini...
 powershell -NoProfile -Command "$d = '%APP_DIR%'; Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('node.exe','ffmpeg.exe','mediamtx.exe') -and $_.CommandLine -and ($_.CommandLine -like ('*' + $d + '*') -or $_.CommandLine -like '*PM2*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>nul
-echo Menghapus aturan Windows Firewall...
+call :bar 45 "Menghapus aturan Windows Firewall..."
 netsh advfirewall firewall delete rule name="PackTrack Web 3000" >nul 2>&1
 netsh advfirewall firewall delete rule name="PackTrack MediaMTX 8889" >nul 2>&1
 exit /b 0
 
 :U_OPT1
 call :STOP_SERVICES
+call :bar 100 "Selesai! Layanan & firewall dihapus."
 echo.
-echo [SELESAI] Layanan PackTrack, auto-startup, dan firewall sudah dihapus.
 echo Data resi, config, dan video Anda tetap aman.
 pause
 goto MAIN_MENU
@@ -298,13 +304,14 @@ echo.
 set /p YAKIN2=Yakin hapus DATABASE RESI ^& PENGATURAN? Ketik YA lalu ENTER: 
 if /i not "%YAKIN2%"=="YA" goto UNINSTALL_MENU
 call :STOP_SERVICES
-if exist data rmdir /s /q data
-if exist logs rmdir /s /q logs
-if exist config\settings.json del /f /q config\settings.json
-if exist config\cameras.json del /f /q config\cameras.json
-if exist config\serial_scanners.json del /f /q config\serial_scanners.json
+call :bar 70 "Menghapus database & file config..."
+if exist data ( echo   - Menghapus folder data... & rmdir /s /q data )
+if exist logs ( echo   - Menghapus folder logs... & rmdir /s /q logs )
+if exist config\settings.json ( echo   - Menghapus config\settings.json... & del /f /q config\settings.json )
+if exist config\cameras.json ( echo   - Menghapus config\cameras.json... & del /f /q config\cameras.json )
+if exist config\serial_scanners.json ( echo   - Menghapus config\serial_scanners.json... & del /f /q config\serial_scanners.json )
+call :bar 100 "Reset fresh selesai!"
 echo.
-echo [SELESAI] Database ^& pengaturan sudah di-reset fresh!
 pause
 goto MAIN_MENU
 
@@ -313,12 +320,13 @@ echo.
 echo PERINGATAN: Semua video di "%REC_DIR%" dan "%EXP_DIR%" akan dihapus!
 set /p YAKIN3=Ketik HAPUS lalu ENTER untuk konfirmasi: 
 if /i not "%YAKIN3%"=="HAPUS" goto UNINSTALL_MENU
-if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
-if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
-if exist records rmdir /s /q records
-if exist exports rmdir /s /q exports
+call :bar 30 "Menghapus rekaman video & folder export..."
+if exist "%REC_DIR%" ( echo   - Menghapus "%REC_DIR%"... & rmdir /s /q "%REC_DIR%" )
+if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR%" )
+if exist records ( echo   - Menghapus records\... & rmdir /s /q records )
+if exist exports ( echo   - Menghapus exports\... & rmdir /s /q exports )
+call :bar 100 "Semua video rekaman & export telah dihapus!"
 echo.
-echo [SELESAI] Semua video rekaman ^& hasil export telah dihapus.
 pause
 goto MAIN_MENU
 
@@ -331,21 +339,21 @@ if /i not "%YAKIN4%"=="HAPUS" goto UNINSTALL_MENU
 call :STOP_SERVICES
 set /p DEL_PM2=Hapus juga PM2 global (npm uninstall -g pm2)? Ketik Y/N lalu ENTER [Y/N]: 
 if /i "%DEL_PM2%"=="Y" (
-  call npm uninstall -g pm2 pm2-windows-startup >nul 2>nul
+  call :bar 60 "Menghapus PM2 global..."
+  call npm uninstall -g pm2 pm2-windows-startup
 )
-if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
-if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
-if exist node_modules rmdir /s /q node_modules
-if exist data rmdir /s /q data
-if exist logs rmdir /s /q logs
-if exist records rmdir /s /q records
-if exist exports rmdir /s /q exports
-if exist cctv_records rmdir /s /q cctv_records
-if exist config\settings.json del /f /q config\settings.json
-if exist config\cameras.json del /f /q config\cameras.json
-if exist config\serial_scanners.json del /f /q config\serial_scanners.json
+call :bar 75 "Menghapus video, node_modules, database & config..."
+if exist "%REC_DIR%" ( echo   - Menghapus "%REC_DIR%"... & rmdir /s /q "%REC_DIR%" )
+if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR%" )
+for %%D in (node_modules data logs records exports cctv_records) do (
+  if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
+)
+for %%C in (settings.json cameras.json serial_scanners.json) do (
+  if exist "config\%%C" ( echo   - Menghapus config\%%C... & del /f /q "config\%%C" )
+)
+call :bar 100 "Uninstall bersih selesai!"
 echo.
-echo [SELESAI] Uninstall bersih selesai! Jalankan PACKTRACK.bat jika ingin install ulang.
+echo Jalankan PACKTRACK.bat jika ingin install ulang.
 pause
 goto MAIN_MENU
 
@@ -359,21 +367,28 @@ if /i not "%YAKIN5%"=="HAPUS" goto UNINSTALL_MENU
 call :STOP_SERVICES
 set /p DEL_PM2_5=Hapus juga PM2 global (npm uninstall -g pm2)? Ketik Y/N lalu ENTER [Y/N]: 
 if /i "%DEL_PM2_5%"=="Y" (
-  call npm uninstall -g pm2 pm2-windows-startup >nul 2>nul
+  call :bar 60 "Menghapus PM2 global..."
+  call npm uninstall -g pm2 pm2-windows-startup
 )
-if exist "%REC_DIR%" rmdir /s /q "%REC_DIR%"
-if exist "%EXP_DIR%" rmdir /s /q "%EXP_DIR%"
+call :bar 75 "Menghapus seluruh file/folder PackTrack..."
+if exist "%REC_DIR%" ( echo   - Menghapus "%REC_DIR%"... & rmdir /s /q "%REC_DIR%" )
+if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR%" )
 for %%D in (node_modules data logs records exports cctv_records config public mediamtx .git) do (
-  if exist "%%D" rmdir /s /q "%%D"
+  if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
 )
 for %%F in (server.js recorder.js cleanup.js serial-bridge.js package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
-  if exist "%%F" del /f /q "%%F"
+  if exist "%%F" ( echo   - Menghapus %%F... & del /f /q "%%F" )
 )
+call :bar 100 "Uninstall total selesai!"
 echo.
 echo Menghapus file installer PackTrack...
 echo Jendela ini akan menutup otomatis setelah penghapusan selesai.
 cd /d "%TEMP%"
 start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & del /f /q "%APP_DIR%\PACKTRACK.bat" 2>nul & rmdir "%APP_DIR%" 2>nul"
+exit /b 0
+
+:bar
+powershell -NoProfile -Command "$p = [Math]::Max(0, [Math]::Min(100, [int]'%~1')); $f = [int][Math]::Round(($p/100)*20); $b = ('#'*$f) + ('-'*(20-$f)); Write-Host ('  [' + $b + '] ' + $p + '%%  %~2') -ForegroundColor Cyan"
 exit /b 0
 
 :detect_ip
