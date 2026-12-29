@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { getLocalSubnets, discoverCameras } = require('./camera-discovery');
 
 const APP_VERSION = 'v10';
 const CONFIG_DIR = path.join(__dirname, 'config');
@@ -912,6 +913,51 @@ app.post('/api/config/cameras', requireAdmin, (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Gagal menulis cameras.json: ' + err.message });
+  }
+});
+
+app.get('/api/cameras/subnets', requireAdmin, (req, res) => {
+  try {
+    const subnets = getLocalSubnets();
+    res.json({ ok: true, subnets });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal membaca subnet lokal: ' + err.message });
+  }
+});
+
+app.post('/api/cameras/discover', requireAdmin, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await discoverCameras({
+      mode: body.mode || 'auto',
+      cidr: body.cidr || '',
+      startIp: body.startIp || '',
+      endIp: body.endIp || '',
+      ports: Array.isArray(body.ports) ? body.ports : [554],
+      includeOnvif: body.includeOnvif !== false,
+      username: body.username || '',
+      password: body.password || '',
+      timeoutMs: body.timeoutMs || 600
+    });
+    if (!result.ok) {
+      return res.status(400).json(result);
+    }
+    const existingCams = loadCameras();
+    const byIp = new Map();
+    for (const c of existingCams) {
+      const ip = String(c.ip || '').trim();
+      if (!ip) continue;
+      if (!byIp.has(ip)) byIp.set(ip, []);
+      byIp.get(ip).push(c.id);
+    }
+    result.cameras = result.cameras.map(cam => ({
+      ...cam,
+      configuredIds: byIp.get(cam.ip) || [],
+      alreadyConfigured: byIp.has(cam.ip)
+    }));
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal scan kamera: ' + err.message });
   }
 });
 

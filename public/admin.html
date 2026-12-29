@@ -765,6 +765,7 @@
       <div class="ch">
         <span>Edit Daftar Kamera / Pos &amp; Prefix Scanner (Tiap baris = 1 Pos · Bisa 1 Kamera untuk 2+ Pos)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button onclick="openCamScanModal()" title="Auto-detect kamera di switch lokal atau scan range IP tertentu">🔍 Scan Kamera Lokal</button>
           <button onclick="addCamRow(false)">+ Tambah Kamera (RTSP)</button>
           <button onclick="addCamRow(true)"
             title="Tambah pos/scanner baru yang menumpang video kamera induk (tanpa koneksi RTSP ganda)">+ Tambah Pos
@@ -1427,7 +1428,243 @@
       closeFolderPicker();
       showMsg('storageMsg', true, 'Folder dipilih: ' + fpCurrentPath + ' — klik "Simpan Pengaturan Storage" untuk menerapkan.');
     }
+
+    // ===== SCAN KAMERA LOKAL / RANGE IP MODAL =====
+    let discoveredCamsList = [];
+
+    async function openCamScanModal() {
+      document.getElementById('camScanModal').classList.add('open');
+      document.getElementById('camScanMsg').className = 'msg';
+      document.getElementById('camScanResults').innerHTML =
+        '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Klik <strong>Mulai Scan</strong> untuk mendeteksi kamera di switch lokal atau range IP.</td></tr>';
+      onScanModeChange();
+
+      if (!document.getElementById('scanStartIp').value.trim()) {
+        try {
+          const r = await fetch('/api/cameras/subnets');
+          const d = await r.json();
+          if (d.ok && Array.isArray(d.subnets) && d.subnets.length) {
+            const s = d.subnets[0];
+            document.getElementById('scanStartIp').value = s.rangeStart || '';
+            document.getElementById('scanEndIp').value = s.rangeEnd || '';
+            document.getElementById('scanSubnetHint').textContent =
+              'Terdeteksi LAN: ' + s.cidr + ' (' + s.name + ', IP PC: ' + s.ip + ')';
+          }
+        } catch {}
+      }
+    }
+
+    function closeCamScanModal() {
+      document.getElementById('camScanModal').classList.remove('open');
+    }
+
+    function onScanModeChange() {
+      const mode = document.getElementById('scanMode').value;
+      const rangeBox = document.getElementById('scanRangeBox');
+      rangeBox.style.display = mode === 'range' ? 'grid' : 'none';
+    }
+
+    async function runCamScan() {
+      const btn = document.getElementById('btnRunCamScan');
+      const mode = document.getElementById('scanMode').value;
+      const startIp = document.getElementById('scanStartIp').value.trim();
+      const endIp = document.getElementById('scanEndIp').value.trim();
+      const cidr = document.getElementById('scanCidr').value.trim();
+      const username = document.getElementById('scanUser').value.trim();
+      const password = document.getElementById('scanPass').value;
+      const portsRaw = document.getElementById('scanPorts').value.trim();
+      const ports = portsRaw.split(/[,\s]+/).map(Number).filter(p => Number.isInteger(p) && p > 0 && p <= 65535);
+
+      btn.disabled = true;
+      btn.textContent = 'Scanning...';
+      showMsg('camScanMsg', true, 'Sedang memindai jaringan lokal, mohon tunggu beberapa detik...');
+      document.getElementById('camScanResults').innerHTML =
+        '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Scanning jaringan...</td></tr>';
+
+      try {
+        const r = await fetch('/api/cameras/discover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode,
+            cidr,
+            startIp,
+            endIp,
+            ports: ports.length ? ports : [554],
+            includeOnvif: document.getElementById('scanIncludeOnvif').checked,
+            username,
+            password
+          })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          showMsg('camScanMsg', false, d.error || 'Gagal melakukan scan.');
+          document.getElementById('camScanResults').innerHTML = '';
+          return;
+        }
+        discoveredCamsList = d.cameras || [];
+        const rangeInfo = d.scannedRange ? (' (' + d.scannedRange.startIp + ' – ' + d.scannedRange.endIp + ')') : '';
+        showMsg('camScanMsg', true,
+          'Selesai dalam ' + (d.durationMs / 1000).toFixed(1) + ' detik' + rangeInfo +
+          ': ditemukan ' + discoveredCamsList.length + ' kandidat kamera.'
+        );
+        renderDiscoveredCams();
+      } catch (err) {
+        showMsg('camScanMsg', false, 'Error scan: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Mulai Scan';
+      }
+    }
+
+    function renderDiscoveredCams() {
+      const tbody = document.getElementById('camScanResults');
+      if (!discoveredCamsList.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Tidak ada kamera ditemukan pada target tersebut. Pastikan kamera menyala, satu switch/subnet, atau coba cek port/range IP.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = discoveredCamsList.map((c, idx) => {
+        const portsStr = (c.openPorts && c.openPorts.length) ? c.openPorts.join(', ') : '-';
+        const srcStr = (c.source || []).map(s => s.toUpperCase()).join(' + ');
+        const infoParts = [c.brand || 'onvif'];
+        if (c.name) infoParts.push(c.name);
+        else if (c.serverBanner) infoParts.push(c.serverBanner);
+
+        let rtspBadge = '<span style="color:#6b7280;">Belum diuji</span>';
+        if (c.rtspVerified) {
+          rtspBadge = '<span style="color:#15803d; font-weight:600;">✓ RTSP OK</span>';
+        } else if (c.rtspAuthStatus === 401) {
+          rtspBadge = '<span style="color:#b45309; font-weight:600;">Butuh User/Pass</span>';
+        }
+
+        const existsInDraft = cfgCameras.some(x => String(x.ip || '').trim() === c.ip && !String(x.record_from || '').trim());
+        const statusStr = existsInDraft
+          ? '<span style="color:#0369a1; font-weight:600;">Ada di daftar</span>'
+          : (c.alreadyConfigured ? '<span style="color:#0369a1;">Terdaftar (' + esc((c.configuredIds || []).join(', ')) + ')</span>' : '<span style="color:#15803d;">Baru</span>');
+
+        return '<tr>' +
+          '<td style="font-family:Consolas,monospace; font-weight:600;">' + esc(c.ip) + '</td>' +
+          '<td>' + esc(infoParts.join(' · ')) + '</td>' +
+          '<td style="font-family:Consolas,monospace;">' + esc(portsStr) + ' <span style="color:#6b7280; font-size:11px;">(' + esc(srcStr) + ')</span></td>' +
+          '<td>' + rtspBadge + '</td>' +
+          '<td>' + statusStr + '</td>' +
+          '<td><button class="ok" onclick="addDiscoveredCamera(' + idx + ')">' + (existsInDraft ? '+ Tambah Baru' : '+ Tambah ke Daftar') + '</button></td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function addDiscoveredCamera(idx) {
+      const cam = discoveredCamsList[idx];
+      if (!cam) return;
+      const n = cfgCameras.length + 1;
+      const num = String(n).padStart(2, '0');
+      let id = 'CAM-' + num;
+      const usedIds = new Set(cfgCameras.map(c => c.id));
+      let counter = n;
+      while (usedIds.has(id)) {
+        counter++;
+        id = 'CAM-' + String(counter).padStart(2, '0');
+      }
+      cfgCameras.push({
+        id,
+        meja: 'Meja ' + counter,
+        zona: cam.name ? cam.name.slice(0, 24) : 'Zona Baru',
+        brand: cam.brand || 'onvif',
+        ip: cam.ip,
+        prefix: 'C' + String(counter).padStart(2, '0') + '|',
+        record_from: '',
+        enabled: true,
+        rtsp: cam.rtsp || ('rtsp://admin:PackTrack2026@' + cam.ip + ':554/Streaming/Channels/101'),
+        rtsp_sub: cam.rtsp_sub || ('rtsp://admin:PackTrack2026@' + cam.ip + ':554/Streaming/Channels/102')
+      });
+      renderCamEditTable();
+      renderDiscoveredCams();
+      showMsg('camMsg', true, 'Kamera ' + cam.ip + ' ditambahkan sebagai ' + id + '. Lengkapi Meja/RTSP lalu klik "Simpan cameras.json".');
+    }
   </script>
+
+  <!-- Modal Scan Kamera Lokal / Range IP -->
+  <div id="camScanModal" class="modal-bg" onclick="if(event.target===this) closeCamScanModal()">
+    <div class="modal-card" style="max-width:860px;">
+      <div class="ch">
+        <span>Scan &amp; Auto-Detect Kamera Jaringan Lokal</span>
+        <button onclick="closeCamScanModal()" style="padding:2px 8px;">✕</button>
+      </div>
+      <div class="cb" style="display:flex; flex-direction:column; gap:10px; overflow-y:auto;">
+        <div class="grid2" style="gap:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Mode Scan</label>
+            <select id="scanMode" onchange="onScanModeChange()">
+              <option value="auto">Auto-Detect Lokal (ONVIF + Subnet Switch PC)</option>
+              <option value="range">Scan Range IP Tertentu</option>
+              <option value="onvif">ONVIF Discovery Saja (Cepat)</option>
+            </select>
+            <span id="scanSubnetHint" style="font-size:11px; color:#525d6d; display:block; margin-top:3px;"></span>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Port Target (pisahkan koma)</label>
+            <input id="scanPorts" type="text" value="554, 8554" placeholder="554, 8554">
+            <label style="display:flex; align-items:center; gap:6px; margin-top:4px; font-weight:normal; cursor:pointer;">
+              <input id="scanIncludeOnvif" type="checkbox" checked style="width:auto;"> Sertakan ONVIF Multicast Discovery
+            </label>
+          </div>
+        </div>
+
+        <div id="scanRangeBox" class="grid2" style="gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; display:none;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Start IP – End IP</label>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input id="scanStartIp" type="text" placeholder="192.168.1.1" style="font-family:Consolas,monospace;">
+              <span>s/d</span>
+              <input id="scanEndIp" type="text" placeholder="192.168.1.254" style="font-family:Consolas,monospace;">
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Atau CIDR (opsional, menimpa Start/End IP)</label>
+            <input id="scanCidr" type="text" placeholder="contoh: 192.168.1.0/24" style="font-family:Consolas,monospace;">
+          </div>
+        </div>
+
+        <div class="grid2" style="gap:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Username Kamera (opsional, untuk tes RTSP)</label>
+            <input id="scanUser" type="text" value="admin" placeholder="admin">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Password Kamera (opsional, untuk tes RTSP)</label>
+            <input id="scanPass" type="password" placeholder="Kosongkan jika hanya cari IP">
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:11.5px; color:#525d6d;">Maksimal 1.024 IP per scan. Hasil tidak langsung menimpa cameras.json.</span>
+          <button id="btnRunCamScan" class="pri" onclick="runCamScan()">Mulai Scan</button>
+        </div>
+
+        <div id="camScanMsg" class="msg" style="margin-top:0;"></div>
+
+        <div style="overflow-x:auto; max-height:280px; border:1px solid #e5e7eb; border-radius:6px;">
+          <table>
+            <thead>
+              <tr>
+                <th>IP Kamera</th>
+                <th>Brand / Info</th>
+                <th>Port / Sumber</th>
+                <th>Uji RTSP</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="camScanResults"></tbody>
+          </table>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button onclick="closeCamScanModal()">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Pilih / Buat Folder Server -->
   <div id="folderPickerModal" class="modal-bg" onclick="if(event.target===this) closeFolderPicker()">
