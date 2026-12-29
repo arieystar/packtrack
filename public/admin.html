@@ -1646,18 +1646,21 @@
       document.getElementById('hidPairingModal').classList.remove('open');
     }
 
+    let hidDevicesList = [];
+
     async function loadHidPairedDevices() {
       try {
         const r = await fetch('/api/hid/config');
         const d = await r.json();
         const tbody = document.getElementById('hidPairedBody');
-        hidPairedCamIds = new Set((d.devices || []).map(x => x.cam_id));
+        hidDevicesList = d.devices || [];
+        hidPairedCamIds = new Set(hidDevicesList.map(x => x.cam_id));
         renderPairingBarcodeCards();
-        if (!d.ok || !d.devices.length) {
+        if (!d.ok || !hidDevicesList.length) {
           tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280; padding:12px;">Belum ada scanner USB HID yang di-pair. Colok scanner lalu tembak salah satu barcode PAIR di bawah.</td></tr>';
           return;
         }
-        tbody.innerHTML = d.devices.map(dev => {
+        tbody.innerHTML = hidDevicesList.map((dev, idx) => {
           const lok = formatLokasi(dev.meja, dev.zona);
           const seen = dev.last_seen ? new Date(dev.last_seen).toLocaleString('id-ID') : '-';
           return '<tr>' +
@@ -1665,7 +1668,7 @@
             '<td><strong>' + esc(dev.cam_id) + '</strong></td>' +
             '<td>' + esc(lok) + '</td>' +
             '<td style="font-size:11.5px;">' + esc(seen) + '</td>' +
-            '<td><button class="del" onclick="unpairHidDevice(\'' + esc(dev.deviceId).replace(/'/g, "\\'") + '\')">Putus</button></td>' +
+            '<td><button class="del" onclick="unpairHidDevice(' + idx + ')">Putus</button></td>' +
             '</tr>';
         }).join('');
       } catch (err) {
@@ -1673,11 +1676,13 @@
       }
     }
 
-    async function unpairHidDevice(deviceId) {
+    async function unpairHidDevice(idx) {
+      const dev = hidDevicesList[idx];
+      if (!dev) return;
       const r = await fetch('/api/hid/unpair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId })
+        body: JSON.stringify({ deviceId: dev.deviceId })
       });
       const d = await r.json();
       showMsg('hidPairMsg', d.ok, d.ok ? d.message : d.error);
