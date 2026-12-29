@@ -58,54 +58,23 @@ goto MAIN_MENU
 echo.
 call :bar 10 "Mengecek Node.js..."
 where node >nul 2>nul
+if errorlevel 1 call :INSTALL_NODE
+where node >nul 2>nul
 if errorlevel 1 (
-  echo [INFO] Node.js belum terinstall. Menginstall otomatis...
-  where winget >nul 2>nul
-  if not errorlevel 1 (
-    winget install OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements
-    call :refresh_path
-  )
-  where node >nul 2>nul
-  if errorlevel 1 (
-    echo [INFO] Mengunduh installer resmi Node.js v22 LTS dari nodejs.org...
-    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $v = ((Invoke-RestMethod 'https://nodejs.org/dist/index.json') | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1).version; if (-not $v) { $v = 'v22.14.0' }; $url = \"https://nodejs.org/dist/$v/node-$v-x64.msi\"; $req = [System.Net.HttpWebRequest]::Create($url); $resp = $req.GetResponse(); $tot = $resp.ContentLength; $in = $resp.GetResponseStream(); $out = [System.IO.File]::Create(\"$env:TEMP\node-lts.msi\"); $buf = New-Object byte[] 32768; $rd = 0L; $t = [Environment]::TickCount; while(($n = $in.Read($buf,0,$buf.Length)) -gt 0){ $out.Write($buf,0,$n); $rd += $n; if(([Environment]::TickCount - $t) -ge 150){ $t = [Environment]::TickCount; $pct = if($tot -gt 0){ [int](($rd*100)/$tot) } else { 0 }; Write-Host (\"`r    Mengunduh Node.js $v : $pct% ({0:0.0} MB)   \" -f ($rd/1MB)) -NoNewline } }; Write-Host \"`r    Mengunduh Node.js $v : 100% selesai!          \"; $out.Dispose(); $in.Dispose(); $resp.Dispose()"
-    if exist "%TEMP%\node-lts.msi" (
-      echo [INFO] Menjalankan installer Node.js v22 LTS...
-      msiexec /i "%TEMP%\node-lts.msi" /passive /norestart
-      del /f /q "%TEMP%\node-lts.msi" >nul 2>nul
-      call :refresh_path
-    )
-  )
-  where node >nul 2>nul
-  if errorlevel 1 (
-    echo [ERROR] Node.js gagal terinstall otomatis. Install manual dari https://nodejs.org lalu ulangi.
-    pause
-    goto MAIN_MENU
-  )
+  echo [ERROR] Node.js gagal terinstall otomatis. Install manual dari https://nodejs.org lalu ulangi.
+  pause
+  goto MAIN_MENU
 )
 for /f "tokens=*" %%v in ('node -v') do echo [OK] Node.js: %%v
 
 call :bar 30 "Mengecek FFmpeg..."
 where ffmpeg >nul 2>nul
+if errorlevel 1 call :INSTALL_FFMPEG
+where ffmpeg >nul 2>nul
 if errorlevel 1 (
-  echo [INFO] FFmpeg belum terinstall. Menginstall otomatis...
-  where winget >nul 2>nul
-  if not errorlevel 1 (
-    winget install Gyan.FFmpeg --source winget --accept-package-agreements --accept-source-agreements
-    call :refresh_path
-  )
-  where ffmpeg >nul 2>nul
-  if errorlevel 1 (
-    echo [INFO] Mengunduh FFmpeg stabil terbaru ke C:\ffmpeg\bin...
-    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $zip = \"$env:TEMP\ffmpeg.zip\"; $ext = \"$env:TEMP\ffmpeg_ext\"; if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }; $req = [System.Net.HttpWebRequest]::Create('https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'); $resp = $req.GetResponse(); $tot = $resp.ContentLength; $in = $resp.GetResponseStream(); $out = [System.IO.File]::Create($zip); $buf = New-Object byte[] 32768; $rd = 0L; $t = [Environment]::TickCount; while(($n = $in.Read($buf,0,$buf.Length)) -gt 0){ $out.Write($buf,0,$n); $rd += $n; if(([Environment]::TickCount - $t) -ge 150){ $t = [Environment]::TickCount; $pct = if($tot -gt 0){ [int](($rd*100)/$tot) } else { 0 }; Write-Host (\"`r    Mengunduh FFmpeg: $pct% ({0:0.0} MB)   \" -f ($rd/1MB)) -NoNewline } }; Write-Host \"`r    Mengunduh FFmpeg: 100% selesai!          \"; $out.Dispose(); $in.Dispose(); $resp.Dispose(); Write-Host '    Mengekstrak FFmpeg ke C:\ffmpeg\bin...'; Expand-Archive -Path $zip -DestinationPath $ext -Force; New-Item -ItemType Directory -Path 'C:\ffmpeg\bin' -Force | Out-Null; $bin = (Get-ChildItem -Path $ext -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).DirectoryName; Copy-Item \"$bin\*.exe\" 'C:\ffmpeg\bin\' -Force; Remove-Item $zip,$ext -Recurse -Force; $mp = [Environment]::GetEnvironmentVariable('Path','Machine'); if ($mp -notlike '*C:\ffmpeg\bin*') { [Environment]::SetEnvironmentVariable('Path', $mp.TrimEnd(';') + ';C:\ffmpeg\bin', 'Machine') }"
-    call :refresh_path
-  )
-  where ffmpeg >nul 2>nul
-  if errorlevel 1 (
-    echo [ERROR] FFmpeg gagal terdeteksi di PATH. Restart PC atau cek Environment Variables.
-    pause
-    goto MAIN_MENU
-  )
+  echo [ERROR] FFmpeg gagal terdeteksi di PATH. Restart PC atau cek Environment Variables.
+  pause
+  goto MAIN_MENU
 )
 echo [OK] FFmpeg terdeteksi.
 
@@ -385,6 +354,41 @@ echo Menghapus file installer PackTrack...
 echo Jendela ini akan menutup otomatis setelah penghapusan selesai.
 cd /d "%TEMP%"
 start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & del /f /q "%APP_DIR%\PACKTRACK.bat" 2>nul & rmdir "%APP_DIR%" 2>nul"
+exit /b 0
+
+:INSTALL_NODE
+echo [INFO] Node.js belum terinstall. Menginstall otomatis...
+where winget >nul 2>nul
+if not errorlevel 1 (
+  winget install OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements
+  call :refresh_path
+)
+where node >nul 2>nul
+if not errorlevel 1 exit /b 0
+
+echo [INFO] Mengunduh installer resmi Node.js v22 LTS dari nodejs.org...
+powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $v = ((Invoke-RestMethod 'https://nodejs.org/dist/index.json') | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1).version; if (-not $v) { $v = 'v22.14.0' }; $url = 'https://nodejs.org/dist/' + $v + '/node-' + $v + '-x64.msi'; $req = [System.Net.HttpWebRequest]::Create($url); $resp = $req.GetResponse(); $tot = $resp.ContentLength; $in = $resp.GetResponseStream(); $out = [System.IO.File]::Create($env:TEMP + '\node-lts.msi'); $buf = New-Object byte[] 32768; $rd = 0L; $t = [Environment]::TickCount; while(($n = $in.Read($buf,0,$buf.Length)) -gt 0){ $out.Write($buf,0,$n); $rd += $n; if(([Environment]::TickCount - $t) -ge 150){ $t = [Environment]::TickCount; $pct = if($tot -gt 0){ [int](($rd*100)/$tot) } else { 0 }; Write-Host ('`r    Mengunduh Node.js ' + $v + ' : ' + $pct + '%% (' + ($rd/1MB).ToString('0.0') + ' MB)   ') -NoNewline } }; Write-Host ('`r    Mengunduh Node.js ' + $v + ' : 100%% selesai!          '); $out.Dispose(); $in.Dispose(); $resp.Dispose()"
+if exist "%TEMP%\node-lts.msi" (
+  echo [INFO] Menjalankan installer Node.js v22 LTS...
+  msiexec /i "%TEMP%\node-lts.msi" /passive /norestart
+  del /f /q "%TEMP%\node-lts.msi" >nul 2>nul
+  call :refresh_path
+)
+exit /b 0
+
+:INSTALL_FFMPEG
+echo [INFO] FFmpeg belum terinstall. Menginstall otomatis...
+where winget >nul 2>nul
+if not errorlevel 1 (
+  winget install Gyan.FFmpeg --source winget --accept-package-agreements --accept-source-agreements
+  call :refresh_path
+)
+where ffmpeg >nul 2>nul
+if not errorlevel 1 exit /b 0
+
+echo [INFO] Mengunduh FFmpeg stabil terbaru ke C:\ffmpeg\bin...
+powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $zip = $env:TEMP + '\ffmpeg.zip'; $ext = $env:TEMP + '\ffmpeg_ext'; if (Test-Path $ext) { Remove-Item $ext -Recurse -Force }; $req = [System.Net.HttpWebRequest]::Create('https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'); $resp = $req.GetResponse(); $tot = $resp.ContentLength; $in = $resp.GetResponseStream(); $out = [System.IO.File]::Create($zip); $buf = New-Object byte[] 32768; $rd = 0L; $t = [Environment]::TickCount; while(($n = $in.Read($buf,0,$buf.Length)) -gt 0){ $out.Write($buf,0,$n); $rd += $n; if(([Environment]::TickCount - $t) -ge 150){ $t = [Environment]::TickCount; $pct = if($tot -gt 0){ [int](($rd*100)/$tot) } else { 0 }; Write-Host ('`r    Mengunduh FFmpeg: ' + $pct + '%% (' + ($rd/1MB).ToString('0.0') + ' MB)   ') -NoNewline } }; Write-Host '`r    Mengunduh FFmpeg: 100%% selesai!          '; $out.Dispose(); $in.Dispose(); $resp.Dispose(); Write-Host '    Mengekstrak FFmpeg ke C:\ffmpeg\bin...'; Expand-Archive -Path $zip -DestinationPath $ext -Force; New-Item -ItemType Directory -Path 'C:\ffmpeg\bin' -Force | Out-Null; $bin = (Get-ChildItem -Path $ext -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).DirectoryName; Copy-Item ($bin + '\*.exe') 'C:\ffmpeg\bin\' -Force; Remove-Item $zip,$ext -Recurse -Force; $mp = [Environment]::GetEnvironmentVariable('Path','Machine'); if ($mp -notlike '*C:\ffmpeg\bin*') { [Environment]::SetEnvironmentVariable('Path', $mp.TrimEnd(';') + ';C:\ffmpeg\bin', 'Machine') }"
+call :refresh_path
 exit /b 0
 
 :bar
