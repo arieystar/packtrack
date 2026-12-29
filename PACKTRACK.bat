@@ -205,8 +205,8 @@ if errorlevel 1 (
 echo.
 echo Alamat Akses PC Ini : http://localhost:3000/admin.html
 if not "%LAN_IP%"=="" (
-  echo Alamat HP Meja (LAN): http://%LAN_IP%:3000/scanner.html
-  echo Alamat TV (LAN)     : http://%LAN_IP%:3000/display.html
+  echo Alamat HP Meja - LAN: http://%LAN_IP%:3000/scanner.html
+  echo Alamat TV - LAN     : http://%LAN_IP%:3000/display.html
 )
 pause
 goto MAIN_MENU
