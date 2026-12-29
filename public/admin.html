@@ -1432,6 +1432,7 @@
 
     // ===== SCAN KAMERA LOKAL / RANGE IP MODAL =====
     let discoveredCamsList = [];
+    let scanRangeEdited = false;
 
     async function openCamScanModal() {
       document.getElementById('camScanModal').classList.add('open');
@@ -1440,19 +1441,21 @@
         '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Klik <strong>Mulai Scan</strong> untuk mendeteksi kamera di switch lokal atau range IP.</td></tr>';
       onScanModeChange();
 
-      if (!document.getElementById('scanStartIp').value.trim()) {
-        try {
-          const r = await fetch('/api/cameras/subnets');
-          const d = await r.json();
-          if (d.ok && Array.isArray(d.subnets) && d.subnets.length) {
-            const s = d.subnets[0];
+      try {
+        const r = await fetch('/api/cameras/subnets');
+        const d = await r.json();
+        if (d.ok && Array.isArray(d.subnets) && d.subnets.length) {
+          const s = d.subnets[0];
+          if (!scanRangeEdited || !document.getElementById('scanStartIp').value.trim()) {
             document.getElementById('scanStartIp').value = s.rangeStart || '';
             document.getElementById('scanEndIp').value = s.rangeEnd || '';
-            document.getElementById('scanSubnetHint').textContent =
-              'Terdeteksi LAN: ' + s.cidr + ' (' + s.name + ', IP PC: ' + s.ip + ')';
           }
-        } catch {}
-      }
+          document.getElementById('scanSubnetHint').textContent =
+            'Terdeteksi LAN: ' + d.subnets.map(x => x.cidr + ' (' + x.name + ', IP: ' + x.ip + ')').join(' | ');
+        } else {
+          document.getElementById('scanSubnetHint').textContent = 'Tidak ada adapter LAN lokal terdeteksi.';
+        }
+      } catch {}
     }
 
     function closeCamScanModal() {
@@ -1549,7 +1552,9 @@
           '<td style="font-family:Consolas,monospace;">' + esc(portsStr) + ' <span style="color:#6b7280; font-size:11px;">(' + esc(srcStr) + ')</span></td>' +
           '<td>' + rtspBadge + '</td>' +
           '<td>' + statusStr + '</td>' +
-          '<td><button class="ok" onclick="addDiscoveredCamera(' + idx + ')">' + (existsInDraft ? '+ Tambah Baru' : '+ Tambah ke Daftar') + '</button></td>' +
+          '<td>' + (existsInDraft
+            ? '<button disabled style="opacity:0.6; cursor:not-allowed;">✓ Sudah di Daftar</button>'
+            : '<button class="ok" onclick="addDiscoveredCamera(' + idx + ')">+ Tambah ke Daftar</button>') + '</td>' +
           '</tr>';
       }).join('');
     }
@@ -1628,11 +1633,13 @@
         rects.join('') + '</svg>';
     }
 
+    let hidPairedCamIds = new Set();
+
     async function openHidPairingModal() {
       document.getElementById('hidPairingModal').classList.add('open');
       document.getElementById('hidPairMsg').className = 'msg';
-      renderPairingBarcodeCards();
       await loadHidPairedDevices();
+      renderPairingBarcodeCards();
     }
 
     function closeHidPairingModal() {
@@ -1644,6 +1651,8 @@
         const r = await fetch('/api/hid/config');
         const d = await r.json();
         const tbody = document.getElementById('hidPairedBody');
+        hidPairedCamIds = new Set((d.devices || []).map(x => x.cam_id));
+        renderPairingBarcodeCards();
         if (!d.ok || !d.devices.length) {
           tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280; padding:12px;">Belum ada scanner USB HID yang di-pair. Colok scanner lalu tembak salah satu barcode PAIR di bawah.</td></tr>';
           return;
@@ -1685,9 +1694,14 @@
       wrap.innerHTML = active.map(c => {
         const pairCode = 'PAIR|' + c.id;
         const lok = formatLokasi(c.meja, c.zona);
-        return '<div style="border:1px dashed #94a3b8; border-radius:6px; padding:10px; background:#fff; text-align:center;">' +
-          '<div style="font-weight:700; font-size:13px; color:#0f172a;">' + esc(c.id) + ' · ' + esc(lok) + '</div>' +
-          '<div style="margin:8px 0;">' + renderCode128Svg(pairCode, 48) + '</div>' +
+        const isPaired = hidPairedCamIds.has(c.id);
+        const validAscii = /^[\x20-\x7E]+$/.test(pairCode);
+        const badge = isPaired
+          ? '<span style="display:inline-block; font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:99px; background:#dcfce7; color:#166534; margin-left:4px;">✓ Terhubung</span>'
+          : '<span style="display:inline-block; font-size:10.5px; padding:1px 6px; border-radius:99px; background:#f1f5f9; color:#64748b; margin-left:4px;">Belum pair</span>';
+        return '<div style="border:1px dashed ' + (isPaired ? '#16a34a' : '#94a3b8') + '; border-radius:6px; padding:10px; background:#fff; text-align:center;">' +
+          '<div style="font-weight:700; font-size:13px; color:#0f172a;">' + esc(c.id) + ' · ' + esc(lok) + badge + '</div>' +
+          '<div style="margin:8px 0;">' + (validAscii ? renderCode128Svg(pairCode, 48) : '<span style="color:#b91c1c;font-size:11px;">ID mengandung karakter non-ASCII</span>') + '</div>' +
           '<div style="font-family:Consolas,monospace; font-size:12px; color:#334155;">' + esc(pairCode) + '</div>' +
           '</div>';
       }).join('');
@@ -1794,9 +1808,9 @@
           <div class="field" style="margin-bottom:0;">
             <label>Start IP – End IP</label>
             <div style="display:flex; gap:6px; align-items:center;">
-              <input id="scanStartIp" type="text" placeholder="192.168.1.1" style="font-family:Consolas,monospace;">
+              <input id="scanStartIp" type="text" placeholder="192.168.1.1" style="font-family:Consolas,monospace;" oninput="scanRangeEdited=true">
               <span>s/d</span>
-              <input id="scanEndIp" type="text" placeholder="192.168.1.254" style="font-family:Consolas,monospace;">
+              <input id="scanEndIp" type="text" placeholder="192.168.1.254" style="font-family:Consolas,monospace;" oninput="scanRangeEdited=true">
             </div>
           </div>
           <div class="field" style="margin-bottom:0;">

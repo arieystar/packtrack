@@ -1424,10 +1424,20 @@ app.post('/api/export', requireAdmin, (req, res) => {
 
   const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   let errLog = '';
+  let responded = false;
   ff.stderr.on('data', d => { errLog += d.toString(); });
+  ff.on('error', err => {
+    activeExports.delete(outPath);
+    if (listPath) { try { fs.unlinkSync(listPath); } catch { } }
+    if (responded) return;
+    responded = true;
+    res.status(500).json({ ok: false, error: 'Gagal menjalankan FFmpeg: ' + err.message });
+  });
   ff.on('close', code => {
     activeExports.delete(outPath);
     if (listPath) { try { fs.unlinkSync(listPath); } catch { } }
+    if (responded) return;
+    responded = true;
     if (code !== 0) {
       return res.status(500).json({ ok: false, error: 'Gagal export FFmpeg', detail: errLog.slice(-600) });
     }

@@ -51,13 +51,14 @@ function cleanupOldExports(exportDir, retentionMs) {
   const now = Date.now();
   let removed = 0;
   for (const name of fs.readdirSync(exportDir)) {
-    if (!name.endsWith('.mp4')) continue;
     const fp = path.join(exportDir, name);
     try {
       const st = fs.statSync(fp);
-      if (now - st.mtimeMs > retentionMs) {
+      if (name.endsWith('.mp4') && (now - st.mtimeMs > retentionMs)) {
         fs.unlinkSync(fp);
         removed++;
+      } else if (/^concat_.*\.txt$/.test(name) && (now - st.mtimeMs > SAFE_AGE_MS)) {
+        fs.unlinkSync(fp);
       }
     } catch {}
   }
@@ -126,6 +127,9 @@ function runCleanup() {
       if (usage <= tgtRatio) break;
     }
     console.log(`[Cleanup v10] Hapus ${deleted} file lama. Terpakai kini: ${(usage * 100).toFixed(1)}%`);
+    if (usage >= maxRatio && deleted === 0) {
+      console.warn(`[Cleanup v10] PERINGATAN: Disk masih ${(usage * 100).toFixed(1)}% namun tidak ada file .mkv > 30 menit yang bisa dihapus (cek file non-PackTrack di drive ini).`);
+    }
   } catch (err) {
     console.error('[Cleanup v10] Error:', err.message);
   }

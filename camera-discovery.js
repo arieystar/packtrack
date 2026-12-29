@@ -546,13 +546,26 @@ async function discoverCameras(options = {}) {
     ipsToScan = parsed.ips;
     scannedRange = { startIp: parsed.startIp, endIp: parsed.endIp, count: parsed.count };
   } else if (mode === 'auto') {
-    const primary = subnets[0];
-    if (primary) {
-      const parsed = parseIpRange({ startIp: primary.rangeStart, endIp: primary.rangeEnd });
-      if (parsed.ok) {
-        ipsToScan = parsed.ips;
-        scannedRange = { startIp: parsed.startIp, endIp: parsed.endIp, count: parsed.count, iface: primary.name };
+    const ipSet = new Set();
+    const scannedIfaces = [];
+    for (const sub of subnets) {
+      const parsed = parseIpRange({ startIp: sub.rangeStart, endIp: sub.rangeEnd });
+      if (!parsed.ok) continue;
+      for (const ip of parsed.ips) {
+        if (ipSet.size >= MAX_SCAN_IPS) break;
+        ipSet.add(ip);
       }
+      scannedIfaces.push(sub.name);
+      if (ipSet.size >= MAX_SCAN_IPS) break;
+    }
+    ipsToScan = Array.from(ipSet);
+    if (subnets[0]) {
+      scannedRange = {
+        startIp: subnets[0].rangeStart,
+        endIp: subnets[0].rangeEnd,
+        count: ipsToScan.length,
+        iface: scannedIfaces.join(', ')
+      };
     }
   }
 

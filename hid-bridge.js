@@ -115,6 +115,9 @@ public class RawHidReader : NativeWindow {
     [DllImport("user32.dll")]
     static extern int ToUnicode(uint wVirtKey, uint wScanCode, byte[] lpKeyState, [Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pwszBuff, int cchBuff, uint wFlags);
 
+    [DllImport("user32.dll")]
+    static extern short GetKeyState(int nVirtKey);
+
     private class DevState {
         public StringBuilder Buffer = new StringBuilder();
         public bool ShiftDown = false;
@@ -224,6 +227,9 @@ public class RawHidReader : NativeWindow {
                 keyState[0x10] = 0x80;
                 keyState[0xA0] = 0x80;
             }
+            if ((GetKeyState(0x14) & 1) != 0) {
+                keyState[0x14] = 0x01;
+            }
             StringBuilder charBuf = new StringBuilder(8);
             int rc = ToUnicode(vk, raw.keyboard.MakeCode, keyState, charBuf, charBuf.Capacity, 0);
             if (rc > 0) {
@@ -263,6 +269,7 @@ function runHidBridge() {
   let shuttingDown = false;
   let currentCfg = loadConfig();
   const lastScanMap = new Map();
+  const lastSeenSavedMap = new Map();
 
   function formatLokasi(meja, zona) {
     const m = String(meja || '').trim();
@@ -276,6 +283,10 @@ function runHidBridge() {
     const cam = cameras.find(c => String(c.id || '').toUpperCase() === rawCamId.toUpperCase());
     if (!cam) {
       console.warn(`[HID-PAIR GAGAL] Kamera "${rawCamId}" tidak ditemukan di config/cameras.json`);
+      return;
+    }
+    if (cam.enabled === false) {
+      console.warn(`[HID-PAIR DITOLAK] Pos "${cam.id}" sedang berstatus NONAKTIF di config/cameras.json`);
       return;
     }
     currentCfg = loadConfig();
@@ -336,9 +347,18 @@ function runHidBridge() {
     }
     lastScanMap.set(camId, { resi, ts: now });
 
-    // Update last_seen
-    binding.last_seen = new Date(now).toISOString();
-    try { saveConfig(currentCfg); } catch {}
+    // Update last_seen (throttled max 1x / 60 detik & re-read agar tidak menimpa unpair dari admin)
+    const lastSaved = lastSeenSavedMap.get(deviceId) || 0;
+    if ((now - lastSaved) >= 60000) {
+      lastSeenSavedMap.set(deviceId, now);
+      try {
+        const freshCfg = loadConfig();
+        if (freshCfg.devices && freshCfg.devices[deviceId]) {
+          freshCfg.devices[deviceId].last_seen = new Date(now).toISOString();
+          saveConfig(freshCfg);
+        }
+      } catch {}
+    }
 
     try {
       const resp = await fetchWithRetry(`${currentCfg.server_url}/api/scan`, {

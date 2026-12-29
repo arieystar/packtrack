@@ -208,6 +208,7 @@ function startCamera(cam, recordRoot, segSec, mySig) {
     '-loglevel', 'info',
     '-fflags', '+genpts',
     '-rtsp_transport', 'tcp',
+    '-rw_timeout', '10000000',
     '-i', cam.rtsp,
     '-map', '0:v',
     '-map', '0:a?',
@@ -304,7 +305,7 @@ function checkConfigReload() {
     setTimeout(() => {
       reloading = false;
       startAllFromDisk();
-    }, 1800);
+    }, 2200);
   } else {
     if (cfg.sharedSig !== lastSharedSig) {
       lastSharedSig = cfg.sharedSig;

@@ -161,7 +161,6 @@
       const payload = camMode.value === 'AUTO'
         ? { raw, scan_mode: mode.value, repack: isRepack }
         : { resi: raw, cam_id: camMode.value, scan_mode: mode.value, repack: isRepack };
-      if (repackChk) repackChk.checked = false;
 
       try {
         const r = await fetch('/api/scan', {
@@ -170,6 +169,7 @@
           body: JSON.stringify(payload)
         });
         const data = await r.json();
+        if (repackChk && !data.invalid) repackChk.checked = false;
         const div = document.createElement('div');
         if (data.ok && data.armed_repack) {
           div.className = 'box repack';

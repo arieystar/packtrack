@@ -283,9 +283,14 @@
       } catch {}
     }
 
-    function speakId(text) {
+    let importantSpeakUntil = 0;
+
+    function speakId(text, priority = false) {
       if (!ttsEnabled || !('speechSynthesis' in window)) return;
+      const now = Date.now();
+      if (!priority && now < importantSpeakUntil) return;
       try {
+        if (priority) importantSpeakUntil = now + 2600;
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'id-ID';
@@ -590,7 +595,7 @@
             'CEK PAKET / RESI DOBEL! Jika memang sengaja bongkar & packing ulang, scan stiker barcode "' + kw + '" lalu scan resi ini lagi.',
             12000
           );
-          speakId('Perhatian! ' + formatLokasiUcapan(ev.meja, ev.zona) + ', resi duplikat! Sudah pernah discan di ' + formatLokasiUcapan(ex.meja, ex.zona));
+          speakId('Perhatian! ' + formatLokasiUcapan(ev.meja, ev.zona) + ', resi duplikat! Sudah pernah discan di ' + formatLokasiUcapan(ex.meja, ex.zona), true);
         }
       } else if (ev.type === 'invalid') {
         if (isVisible) {
@@ -606,7 +611,7 @@
           );
           speakId(isUnknown
             ? 'Perhatian! Scan ditolak, prefix barcode tidak dikenali'
-            : ('Perhatian! ' + formatLokasiUcapan(ev.meja, ev.zona) + ', scan ditolak'));
+            : ('Perhatian! ' + formatLokasiUcapan(ev.meja, ev.zona) + ', scan ditolak'), true);
         }
       }
 
