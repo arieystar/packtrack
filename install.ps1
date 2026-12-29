@@ -11,10 +11,13 @@ $ZipUrl = "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/$Branch.zi
 
 function Show-Bar([int]$Pct, [string]$Text) {
   $Pct = [Math]::Max(0, [Math]::Min(100, $Pct))
-  $w = 24
-  $fill = [int][Math]::Round(($Pct / 100) * $w)
-  $bar = ('#' * $fill) + ('-' * ($w - $fill))
-  Write-Host ("  [{0}] {1,3}%  {2}" -f $bar, $Pct, $Text) -ForegroundColor Cyan
+  Write-Progress -Activity 'PackTrack VMS v10 - Installer & Updater' -Status $Text -PercentComplete $Pct
+  if ($Pct -ge 100) {
+    Write-Progress -Activity 'PackTrack VMS v10 - Installer & Updater' -Completed
+    Write-Host ("  [OK] {0}" -f $Text) -ForegroundColor Green
+  } else {
+    Write-Host ("  [->] {0}" -f $Text) -ForegroundColor Cyan
+  }
 }
 
 function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
@@ -226,13 +229,13 @@ if ($IsInstalled) {
     npm install --no-audit --no-fund
     Show-Bar 95 'Me-restart layanan PM2...'
     if (Get-Command pm2 -ErrorAction SilentlyContinue) {
-      pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
-      $hidCheck = pm2 describe packtrack-hid 2>&1
+      pm2 restart packtrack-server packtrack-recorder packtrack-cleanup *> $null
+      pm2 describe packtrack-hid *> $null
       if ($LASTEXITCODE -eq 0) {
-        pm2 restart packtrack-hid
+        pm2 restart packtrack-hid *> $null
       } else {
-        pm2 start hid-bridge.js --name packtrack-hid
-        pm2 save
+        pm2 start hid-bridge.js --name packtrack-hid *> $null
+        pm2 save *> $null
       }
       pm2 status
     }
@@ -254,6 +257,7 @@ else {
 }
 }
 catch {
+  Write-Progress -Activity 'PackTrack VMS v10 - Installer & Updater' -Completed
   Write-Host ''
   Write-Host "[ERROR] Proses gagal: $($_.Exception.Message)" -ForegroundColor Red
   Write-Host ($_.ScriptStackTrace) -ForegroundColor DarkGray
