@@ -40,6 +40,31 @@ function netmaskToPrefix(netmask) {
   return bits;
 }
 
+function isVirtualOrVpnAdapter(name, ip) {
+  const n = String(name || '').toLowerCase();
+  if (/(tailscale|zerotier|wireguard|vethernet|vmware|virtualbox|vbox|docker|wsl|hamachi|openvpn|radmin|loopback|hyper-v|tun|tap)/.test(n)) {
+    return true;
+  }
+  const s = String(ip || '');
+  // Skip APIPA / Link-Local (169.254.x.x) and CGNAT Tailscale (100.64.0.0/10)
+  if (s.startsWith('169.254.')) return true;
+  const parts = s.split('.').map(Number);
+  if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+  return false;
+}
+
+function scoreSubnetPriority(item) {
+  let score = 0;
+  const n = String(item.name || '').toLowerCase();
+  const ip = String(item.ip || '');
+  if (ip.startsWith('192.168.')) score += 30;
+  else if (ip.startsWith('10.')) score += 20;
+  else if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) score += 15;
+  if (/(ethernet|lan|local area)/.test(n)) score += 10;
+  else if (/(wi-fi|wifi|wlan)/.test(n)) score += 5;
+  return score;
+}
+
 function getLocalSubnets() {
   const ifaces = os.networkInterfaces();
   const out = [];
@@ -47,6 +72,7 @@ function getLocalSubnets() {
     if (!Array.isArray(addrs)) continue;
     for (const addr of addrs) {
       if (addr.family !== 'IPv4' || addr.internal) continue;
+      if (isVirtualOrVpnAdapter(name, addr.address)) continue;
       const ipInt = ipToInt(addr.address);
       const maskInt = ipToInt(addr.netmask);
       if (ipInt === null || maskInt === null) continue;
@@ -76,6 +102,7 @@ function getLocalSubnets() {
       });
     }
   }
+  out.sort((a, b) => scoreSubnetPriority(b) - scoreSubnetPriority(a));
   return out;
 }
 
