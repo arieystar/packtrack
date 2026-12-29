@@ -205,10 +205,10 @@ goto MAIN_MENU
 :UNINSTALL_MENU
 set "REC_DIR=%APP_DIR%\records"
 set "EXP_DIR=%APP_DIR%\exports"
-if exist "config\settings.json" (
-  for /f "tokens=*" %%R in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.record_root) { $j.record_root } } catch {}"') do set "REC_DIR=%%R"
-  for /f "tokens=*" %%E in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.export_dir) { $j.export_dir } } catch {}"') do set "EXP_DIR=%%E"
-)
+if not exist "config\settings.json" goto SKIP_UNINSTALL_PATHS
+for /f "tokens=*" %%R in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.record_root) { $j.record_root } } catch {}"') do set "REC_DIR=%%R"
+for /f "tokens=*" %%E in ('powershell -NoProfile -Command "try { $j = Get-Content 'config\settings.json' -Raw | ConvertFrom-Json; if ($j.export_dir) { $j.export_dir } } catch {}"') do set "EXP_DIR=%%E"
+:SKIP_UNINSTALL_PATHS
 set "REC_DIR=%REC_DIR:/=\%"
 set "EXP_DIR=%EXP_DIR:/=\%"
 
