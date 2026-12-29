@@ -18,9 +18,19 @@ function Show-Bar([int]$Pct, [string]$Text) {
 }
 
 function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
-  $req = [System.Net.HttpWebRequest]::Create($Url)
-  $req.UserAgent = 'PackTrack-Installer'
-  $resp = $req.GetResponse()
+  $resp = $null
+  for ($try = 1; $try -le 3; $try++) {
+    try {
+      $req = [System.Net.HttpWebRequest]::Create($Url)
+      $req.UserAgent = 'PackTrack-Installer'
+      $resp = $req.GetResponse()
+      break
+    } catch {
+      if ($try -eq 3) { throw }
+      Write-Host "  [!] Koneksi/DNS gagal (percobaan $try/3), mencoba lagi..." -ForegroundColor Yellow
+      Start-Sleep -Seconds 2
+    }
+  }
   $total = $resp.ContentLength
   $inStream = $resp.GetResponseStream()
   $outStream = [System.IO.File]::Create($OutFile)
@@ -58,7 +68,21 @@ function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
 # Selalu buka di jendela PowerShell baru (Administrator) agar tampilan rapi & tidak mengotori terminal asal
 if (-not $UiWindow) {
   $Runner = Join-Path $env:TEMP 'packtrack_runner.ps1'
-  Invoke-WebRequest -Uri $RawScript -OutFile $Runner -UseBasicParsing
+  $RawFallback = "https://github.com/$RepoOwner/$RepoName/raw/$Branch/install.ps1"
+  $ok = $false
+  foreach ($u in @($RawScript, $RawFallback)) {
+    for ($try = 1; $try -le 2; $try++) {
+      try {
+        Invoke-WebRequest -Uri $u -OutFile $Runner -UseBasicParsing
+        $ok = $true
+        break
+      } catch {
+        Start-Sleep -Seconds 1
+      }
+    }
+    if ($ok) { break }
+  }
+  if (-not $ok) { throw "Gagal mengunduh installer dari GitHub (cek DNS/internet)." }
   Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$Runner`" -UiWindow"
   return
 }
