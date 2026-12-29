@@ -18,6 +18,9 @@ function Show-Bar([int]$Pct, [string]$Text) {
 }
 
 function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
+  $req = [System.Net.HttpWebRequest]::Create($Url)
+  $req.UserAgent = 'PackTrack-Installer'
+  $resp = $req.GetResponse()
   $resp = $null
   for ($try = 1; $try -le 3; $try++) {
     try {
@@ -68,6 +71,7 @@ function Get-FileWithProgress([string]$Url, [string]$OutFile, [string]$Label) {
 # Selalu buka di jendela PowerShell baru (Administrator) agar tampilan rapi & tidak mengotori terminal asal
 if (-not $UiWindow) {
   $Runner = Join-Path $env:TEMP 'packtrack_runner.ps1'
+  Invoke-WebRequest -Uri $RawScript -OutFile $Runner -UseBasicParsing
   $RawFallback = "https://github.com/$RepoOwner/$RepoName/raw/$Branch/install.ps1"
   $ok = $false
   foreach ($u in @($RawScript, $RawFallback)) {
