@@ -186,7 +186,7 @@ if ($IsInstalled) {
     pm2 stop packtrack-server packtrack-recorder packtrack-cleanup packtrack-hid packtrack-serial *> $null
     $ErrorActionPreference = $prevEap
   }
-  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
+  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'version.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
   foreach ($f in $CodeFiles) {
     $src = Join-Path $SrcRoot $f
     if (Test-Path $src) {
@@ -219,6 +219,27 @@ if (-not (Test-Path (Join-Path $InstallDir '.git'))) {
   }
 }
 Remove-Item $TempZip, $TempExt -Recurse -Force -ErrorAction SilentlyContinue
+
+# Tulis metadata build/commit ke version.json agar versi tampil lengkap di UI & log
+$BuildCode = (Get-Date -Format 'yyyyMMdd-HHmm')
+try {
+  $ghApi = "https://api.github.com/repos/$RepoOwner/$RepoName/commits/$Branch"
+  $ghInfo = Invoke-RestMethod -Uri $ghApi -Headers @{ 'User-Agent' = 'PackTrack-Installer' } -TimeoutSec 5
+  if ($ghInfo -and $ghInfo.sha) {
+    $BuildCode = ([string]$ghInfo.sha).Substring(0, [Math]::Min(7, ([string]$ghInfo.sha).Length))
+  }
+} catch {}
+try {
+  $pkgPath = Join-Path $InstallDir 'package.json'
+  $pkgVer = '10.1.0'
+  if (Test-Path $pkgPath) {
+    $pj = Get-Content $pkgPath -Raw | ConvertFrom-Json
+    if ($pj.version) { $pkgVer = [string]$pj.version }
+  }
+  $verObj = @{ version = ('v' + $pkgVer); build = $BuildCode; updatedAt = (Get-Date -Format 'o') } | ConvertTo-Json
+  [System.IO.File]::WriteAllText((Join-Path $InstallDir 'version.json'), $verObj, [System.Text.UTF8Encoding]::new($false))
+  Write-Host "  [i] Versi terpasang: v$pkgVer ($BuildCode)" -ForegroundColor Gray
+} catch {}
 
 if ($IsInstalled) {
   Show-Bar 85 'Memperbarui paket npm...'

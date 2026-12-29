@@ -515,7 +515,7 @@
 
 <body>
   <div class="top">
-    <h1>PackTrack Admin Lokal <span class="ver-badge" id="verBadge" title="Versi UI">v10</span></h1>
+    <h1>PackTrack Admin Lokal <span class="ver-badge" id="verBadge" title="Versi UI">v10.1.0</span></h1>
     <span class="pill" id="recStatePill">Rekam: --</span>
     <span class="pill" id="hddInfo">HDD: --</span>
     <span class="pill" id="scanTotal">Scan: --</span>
@@ -799,7 +799,7 @@
   </div>
 
   <script>
-    const UI_VERSION = 'v10';
+    const UI_VERSION = 'v10.1.0';
     let adminPin = '';
     try { adminPin = sessionStorage.getItem('pt_admin_pin') || ''; } catch { }
     const origFetch = window.fetch.bind(window);
@@ -943,24 +943,24 @@
       if (wrap) wrap.style.opacity = on ? '1' : '0.55';
     }
 
-    function updateVersionBadge(srvVer) {
+    function updateVersionBadge(baseVer, fullVer) {
       const vb = document.getElementById('verBadge');
       if (!vb) return;
-      if (srvVer && srvVer !== UI_VERSION) {
+      if (baseVer && baseVer !== UI_VERSION) {
         vb.className = 'ver-badge warn';
-        vb.textContent = UI_VERSION + ' ≠ API ' + srvVer;
-        vb.title = 'Versi UI admin.html (' + UI_VERSION + ') berbeda dengan server.js (' + srvVer + '). Restart packtrack-server & tekan Ctrl+F5!';
+        vb.textContent = UI_VERSION + ' ≠ API ' + (fullVer || baseVer);
+        vb.title = 'Versi UI admin.html (' + UI_VERSION + ') berbeda dengan server.js (' + (fullVer || baseVer) + '). Restart packtrack-server & tekan Ctrl+F5!';
       } else {
         vb.className = 'ver-badge';
-        vb.textContent = UI_VERSION;
-        vb.title = 'UI ' + UI_VERSION + ' · Server API ' + (srvVer || '?');
+        vb.textContent = fullVer || UI_VERSION;
+        vb.title = 'UI ' + UI_VERSION + ' · Server API ' + (fullVer || '?');
       }
     }
 
     async function loadStatus() {
       try {
         const r = await fetch('/api/status'); const d = await r.json();
-        updateVersionBadge(d.version || 'lama');
+        updateVersionBadge(d.baseVersion || d.version || 'lama', d.version || 'lama');
         if (d.recording) renderRecordingBanner(d.recording);
         document.getElementById('hddInfo').textContent = d.hdd.usedPct !== null
           ? 'Storage (' + d.hdd.path + '): ' + d.hdd.usedPct + '% · Sisa ' + d.hdd.freeGb + ' GB' : 'HDD: N/A';
@@ -1186,16 +1186,18 @@
 
         const curRec = String(cfgSettings.record_root || '').toUpperCase();
         const drives = d.drives || [];
+        window._drivesTargets = [];
         document.getElementById('drivesGrid').innerHTML = drives.length ? drives.map(dr => {
           const isAct = curRec.startsWith(dr.mount.toUpperCase());
           const targetPath = dr.mount.endsWith('/') ? dr.mount + 'cctv_records' : dr.mount + '/cctv_records';
+          const dIdx = window._drivesTargets.push(targetPath) - 1;
           return '<div class="drive-card ' + (isAct ? 'active' : '') + '">' +
             '<div style="display:flex; justify-content:space-between; align-items:center;">' +
             '<strong>Drive ' + esc(dr.label) + '</strong>' +
             '<span style="font-size:11px;">' + dr.usedPct + '% terpakai</span></div>' +
             '<div class="bar"><div class="bar-fill" style="width:' + Math.min(100, dr.usedPct) + '%"></div></div>' +
             '<div style="font-size:11.5px; color:#525d6d; margin-bottom:7px;">Sisa <strong>' + dr.freeGb + ' GB</strong> dari ' + dr.totalGb + ' GB</div>' +
-            '<button class="' + (isAct ? 'ok' : '') + '" onclick="pickDrive(\'' + esc(targetPath) + '\')">' +
+            '<button class="' + (isAct ? 'ok' : '') + '" onclick="pickDrive(window._drivesTargets[' + dIdx + '])">' +
             (isAct ? 'Sedang Dipakai' : 'Pilih ' + esc(targetPath)) + '</button></div>';
         }).join('') : '<em>Tidak ada drive terdeteksi otomatis. Ketik path manual di bawah.</em>';
 
@@ -1385,11 +1387,12 @@
         document.getElementById('fpBtnCreate').disabled = !fpCurrentPath;
 
         const listEl = document.getElementById('fpList');
-        if (!d.dirs || !d.dirs.length) {
+        window._fpDirs = d.dirs || [];
+        if (!window._fpDirs.length) {
           listEl.innerHTML = '<div style="padding:12px; color:#6b7280; font-size:12px;">Folder ini kosong (belum ada subfolder). Anda bisa langsung klik <strong>Pilih Folder Ini</strong> atau buat folder baru di bawah.</div>';
         } else {
-          listEl.innerHTML = d.dirs.map(item =>
-            '<div class="folder-row" onclick="loadFolderPickerPath(\'' + esc(item.path).replace(/'/g, "\\'") + '\')">' +
+          listEl.innerHTML = window._fpDirs.map((item, fIdx) =>
+            '<div class="folder-row" onclick="loadFolderPickerPath(window._fpDirs[' + fIdx + '].path)">' +
             '<span>' + (d.mode === 'drives' ? '💾' : '📁') + '</span>' +
             '<span style="font-family:Consolas,monospace;">' + esc(item.name) + '</span>' +
             '</div>'

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const APP_VERSION = 'v10';
+const { APP_VERSION } = require('./version');
 const CONFIG_PATH = path.join(__dirname, 'config', 'serial_scanners.json');
 
 const DEFAULT_CONFIG = {

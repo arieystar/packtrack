@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { getLocalSubnets, discoverCameras } = require('./camera-discovery');
 
-const APP_VERSION = 'v10';
+const { APP_VERSION, BASE_VERSION, BUILD_CODE } = require('./version');
 const CONFIG_DIR = path.join(__dirname, 'config');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'cameras.json');
 const SETTINGS_PATH = path.join(CONFIG_DIR, 'settings.json');
@@ -494,7 +494,7 @@ function getStartOfTodayMs() {
 app.get('/', (req, res) => res.redirect('/admin.html'));
 
 app.get('/api/version', (req, res) => {
-  res.json({ ok: true, version: APP_VERSION, dbEngine: store.engine });
+  res.json({ ok: true, version: APP_VERSION, baseVersion: BASE_VERSION, build: BUILD_CODE, dbEngine: store.engine });
 });
 
 app.get('/api/events', (req, res) => {
@@ -550,6 +550,8 @@ app.get('/api/display-state', (req, res) => {
   res.json({
     ok: true,
     version: APP_VERSION,
+    baseVersion: BASE_VERSION,
+    build: BUILD_CODE,
     serverTime: fmtLocal(now),
     serverMs: now,
     recording: recState,
@@ -613,6 +615,8 @@ app.get('/api/status', (req, res) => {
   res.json({
     ok: true,
     version: APP_VERSION,
+    baseVersion: BASE_VERSION,
+    build: BUILD_CODE,
     dbEngine: store.engine,
     serverTime: fmtLocal(Date.now()),
     totalScans: store.countScans(),
@@ -683,6 +687,8 @@ app.get('/api/config', requireAdmin, (req, res) => {
   res.json({
     ok: true,
     version: APP_VERSION,
+    baseVersion: BASE_VERSION,
+    build: BUILD_CODE,
     platform: process.platform,
     dbEngine: store.engine,
     settings: maskedSettings,
@@ -983,9 +989,10 @@ app.get('/api/hid/config', requireAdmin, (req, res) => {
   const camMap = new Map(cams.map(c => [c.id, c]));
   const devices = Object.entries(cfg.devices).map(([deviceId, info]) => {
     const cam = camMap.get(info.cam_id) || {};
+    const cleanId = deviceId.replace(/^\\\\\?\\/, '').replace(/#\{[0-9a-fA-F-]+\}$/, '');
     return {
       deviceId,
-      shortId: deviceId.length > 36 ? ('...' + deviceId.slice(-32)) : deviceId,
+      shortId: cleanId.length > 42 ? cleanId.slice(0, 42) + '...' : cleanId,
       cam_id: info.cam_id,
       meja: cam.meja || '',
       zona: cam.zona || '',

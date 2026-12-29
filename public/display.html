@@ -210,7 +210,7 @@
   </main>
 
   <script>
-    const UI_VERSION = 'v10';
+    const UI_VERSION = 'v10.1.0';
     const params = new URLSearchParams(window.location.search);
     let filterMeja = (params.get('meja') || '').trim();
     const filterCams = (params.get('cam') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
@@ -374,13 +374,14 @@
       if (!stateData) return;
       const vp = document.getElementById('verPill');
       if (vp) {
-        const sv = stateData.version || 'lama';
-        if (sv !== UI_VERSION) {
+        const svBase = stateData.baseVersion || stateData.version || 'lama';
+        const svFull = stateData.version || svBase;
+        if (svBase !== UI_VERSION) {
           vp.className = 'pill ver-pill warn';
-          vp.textContent = UI_VERSION + ' ≠ API ' + sv;
+          vp.textContent = UI_VERSION + ' ≠ API ' + svFull;
         } else {
           vp.className = 'pill ver-pill';
-          vp.textContent = UI_VERSION;
+          vp.textContent = svFull;
         }
       }
       renderRecordingPill(stateData.recording);

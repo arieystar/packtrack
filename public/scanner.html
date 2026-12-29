@@ -34,7 +34,7 @@
 <body>
   <div class="card">
     <div class="head">
-      <h2>Input Barcode Scanner Meja <span id="verBadge" class="ver-badge">v10</span></h2>
+      <h2>Input Barcode Scanner Meja <span id="verBadge" class="ver-badge">v10.1.0</span></h2>
       <span id="srvStatus" class="status off">Mengecek...</span>
     </div>
     <div class="row">
@@ -67,7 +67,7 @@
     const okCountEl = document.getElementById('okCount');
     const srvStatus = document.getElementById('srvStatus');
     const hintText = document.getElementById('hintText');
-    const UI_VERSION = 'v10';
+    const UI_VERSION = 'v10.1.0';
     let okCount = 0;
     window._camInitDone = false;
 
@@ -127,10 +127,11 @@
         const d = await r.json();
         if (!d.ok) throw new Error();
         const vb = document.getElementById('verBadge');
-        const sv = d.version || 'lama';
+        const svBase = d.baseVersion || d.version || 'lama';
+        const svFull = d.version || svBase;
         if (vb) {
-          vb.className = sv === UI_VERSION ? 'ver-badge' : 'ver-badge warn';
-          vb.textContent = sv === UI_VERSION ? UI_VERSION : (UI_VERSION + ' ≠ API ' + sv);
+          vb.className = svBase === UI_VERSION ? 'ver-badge' : 'ver-badge warn';
+          vb.textContent = svBase === UI_VERSION ? svFull : (UI_VERSION + ' ≠ API ' + svFull);
         }
         srvStatus.textContent = 'Server Online';
         srvStatus.className = 'status on';

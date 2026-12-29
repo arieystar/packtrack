@@ -352,7 +352,7 @@ if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR
 for %%D in (node_modules data logs records exports cctv_records config public mediamtx .git) do (
   if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
 )
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
   if exist "%%F" ( echo   - Menghapus %%F... & del /f /q "%%F" )
 )
 call :bar 100 "Uninstall total selesai!"

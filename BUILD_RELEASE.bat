@@ -20,7 +20,7 @@ mkdir "%REL_DIR%\app\public"
 mkdir "%REL_DIR%\app\mediamtx"
 
 echo [2/5] Menyalin file aplikasi terbaru ke app\...
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js package.json package-lock.json) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js version.js package.json package-lock.json) do (
   if exist "%%F" copy /y "%%F" "%REL_DIR%\app\" >nul
 )
 if exist "public" xcopy /e /i /y "public\*" "%REL_DIR%\app\public\" >nul
@@ -31,6 +31,7 @@ powershell -NoProfile -Command "$s = @{ port=3000; record_root='./records'; expo
 powershell -NoProfile -Command "$c = @(@{ id='CAM-01'; meja='Meja 1'; zona='Zona A (Kiri)'; osd='CAM-01 MEJA 1A'; brand='hikvision'; ip='192.168.1.101'; port_poe=1; prefix='C01|'; record_from=''; enabled=$true; rtsp='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/101'; rtsp_sub='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/102' }); [System.IO.File]::WriteAllText('%REL_DIR%\app\config\cameras.json', ($c | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))"
 powershell -NoProfile -Command "$sc = @{ server_url='http://127.0.0.1:3000'; scan_mode='start'; debounce_ms=1500; scanners=@(@{ port='COM3'; cam_id='CAM-01'; baud=9600; label='Meja 1 - Zona A'; enabled=$false }) } | ConvertTo-Json -Depth 5; [System.IO.File]::WriteAllText('%REL_DIR%\app\config\serial_scanners.json', $sc, [System.Text.UTF8Encoding]::new($false))"
 powershell -NoProfile -Command "$hc = @{ server_url='http://127.0.0.1:3000'; scan_mode='start'; debounce_ms=1500; devices=@{} } | ConvertTo-Json -Depth 5; [System.IO.File]::WriteAllText('%REL_DIR%\app\config\hid_scanners.json', $hc, [System.Text.UTF8Encoding]::new($false))"
+powershell -NoProfile -Command "$b = ''; try { $b = (git rev-parse --short HEAD 2>$null).Trim() } catch {}; if (-not $b) { $b = Get-Date -Format 'yyyyMMdd-HHmm' }; $pj = Get-Content 'package.json' -Raw | ConvertFrom-Json; $v = @{ version=('v' + $pj.version); build=$b; updatedAt=(Get-Date -Format 'o') } | ConvertTo-Json; [System.IO.File]::WriteAllText('%REL_DIR%\app\version.json', $v, [System.Text.UTF8Encoding]::new($false))"
 
 echo [4/5] Menyiapkan PACKTRACK.bat, panduan ^& README...
 if exist "README.txt" copy /y "README.txt" "%REL_DIR%\README.txt" >nul

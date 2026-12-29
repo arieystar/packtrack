@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const APP_VERSION = 'v10';
+const { APP_VERSION } = require('./version');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const DATA_DIR = path.join(__dirname, 'data');
