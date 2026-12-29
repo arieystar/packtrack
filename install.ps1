@@ -176,7 +176,7 @@ if (-not (Test-Path $InstallDir)) {
 
 Show-Bar 55 'Menyalin file aplikasi...'
 if ($IsInstalled) {
-  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
+  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
   foreach ($f in $CodeFiles) {
     $src = Join-Path $SrcRoot $f
     if (Test-Path $src) {
@@ -218,6 +218,13 @@ if ($IsInstalled) {
     Show-Bar 95 'Me-restart layanan PM2...'
     if (Get-Command pm2 -ErrorAction SilentlyContinue) {
       pm2 restart packtrack-server packtrack-recorder packtrack-cleanup
+      pm2 describe packtrack-hid *> $null
+      if ($LASTEXITCODE -eq 0) {
+        pm2 restart packtrack-hid
+      } else {
+        pm2 start hid-bridge.js --name packtrack-hid
+        pm2 save
+      }
       pm2 status
     }
   }

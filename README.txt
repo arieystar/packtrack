@@ -54,13 +54,23 @@ Buka PowerShell, lalu jalankan 1 baris perintah berikut:
      (disarankan di drive HDD terpisah, misal D:\cctv_records).
    - Atur Jadwal Jam Operasional & PIN Keamanan Admin (disarankan).
 2) Buka Tab "3. Pengaturan Meja & Kamera":
-   - Isi IP kamera, URL RTSP, Meja, Zona, dan Prefix scanner.
+   - Klik "Scan Kamera Lokal" untuk auto-detect kamera di switch lokal atau
+     scan range IP tertentu, lalu tambahkan ke daftar.
+   - Atau isi IP kamera, URL RTSP, Meja, Zona, dan Prefix scanner manual.
    - Klik "Simpan cameras.json".
 
 
-4. OPSIONAL: BARCODE SCANNER USB-COM (TANPA HP MEJA)
-----------------------------------------------------
-Jika memakai scanner mode USB Virtual COM:
+4. BARCODE SCANNER USB-HID PLUG & PLAY (REKOMENDASI TANPA MODE COM)
+--------------------------------------------------------------------
+Scanner tetap menggunakan mode default pabrik (USB Keyboard/HID), tanpa
+ubah mode COM dan tanpa setting prefix di scanner:
+- Layanan "packtrack-hid" (hid-bridge.js) otomatis berjalan via PM2.
+- Buka admin.html -> Tab 3 -> klik "Barcode Pairing Scanner" -> cetak
+  stiker barcode PAIR|CAM-xx untuk tiap meja.
+- Colok scanner ke USB Hub, lalu tembak stiker PAIR|CAM-xx sekali untuk
+  mengunci scanner tersebut ke pos mejanya masing-masing.
+
+(Opsional) Jika memakai mode USB Virtual COM (serial-bridge.js):
 - Cek daftar port COM: node serial-bridge.js --list
 - Sesuaikan mapping di: config\serial_scanners.json
 - Jalankan di PM2:
