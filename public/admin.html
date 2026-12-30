@@ -861,6 +861,7 @@
               <th>IP</th>
               <th>Prefix</th>
               <th>URL RTSP Main Stream</th>
+              <th>Framing</th>
               <th>Hapus</th>
             </tr>
           </thead>
@@ -1513,6 +1514,7 @@
             ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman dari <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
             : '<input type="text" value="' + esc(c.rtsp || '') + '" style="width:100%; min-width:250px; font-family:Consolas,monospace; font-size:11px;" onchange="cfgCameras[' + i + '].rtsp=this.value; cfgDirty=true;">') +
           '</td>' +
+          '<td><button onclick="openFramingModal(' + i + ')" title="Ambil 1 foto live untuk cek posisi meja &amp; tempel lakban batas aman">📷 Cek</button></td>' +
           '<td><button class="del" onclick="removeCamRow(' + i + ')">X</button></td></tr>';
       }).join('');
     }
@@ -1946,7 +1948,103 @@
         '<div class="grid">' + cardsHtml + '</div></body></html>');
       w.document.close();
     }
+
+    // ===== CEK FRAMING SNAPSHOT MODAL =====
+    let framingCamIdx = -1;
+
+    function openFramingModal(idx) {
+      framingCamIdx = idx;
+      const c = cfgCameras[idx];
+      if (!c) return;
+      document.getElementById('framingTitle').textContent =
+        'Cek Framing: ' + c.id + ' (' + formatLokasi(c.meja, c.zona) + ')';
+      document.getElementById('framingImg').style.display = 'none';
+      document.getElementById('framingOverlay').style.display = 'none';
+      document.getElementById('framingPlaceholder').style.display = 'block';
+      document.getElementById('framingModal').classList.add('open');
+      refreshFramingSnapshot();
+    }
+
+    function closeFramingModal() {
+      document.getElementById('framingModal').classList.remove('open');
+    }
+
+    function toggleFramingOverlay() {
+      const img = document.getElementById('framingImg');
+      const chk = document.getElementById('framingShowGuide');
+      const ov = document.getElementById('framingOverlay');
+      if (ov) ov.style.display = (img.style.display !== 'none' && chk.checked) ? 'flex' : 'none';
+    }
+
+    async function refreshFramingSnapshot() {
+      const c = cfgCameras[framingCamIdx];
+      if (!c) return;
+      const btn = document.getElementById('btnFramingRefresh');
+      btn.disabled = true;
+      btn.textContent = 'Mengambil foto...';
+      showMsg('framingMsg', true, 'Mengambil 1 frame snapshot dari kamera RTSP...');
+
+      let rtspToUse = c.rtsp || '';
+      if (!rtspToUse && c.record_from) {
+        const parent = cfgCameras.find(p => p.id === c.record_from);
+        if (parent) rtspToUse = parent.rtsp || '';
+      }
+
+      try {
+        const r = await fetch('/api/cameras/snapshot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cam_id: c.record_from || c.id, rtsp: rtspToUse })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          showMsg('framingMsg', false, (d.error || 'Gagal') + (d.detail ? ' | ' + d.detail : ''));
+          return;
+        }
+        const img = document.getElementById('framingImg');
+        img.src = d.dataUrl;
+        img.style.display = 'block';
+        document.getElementById('framingPlaceholder').style.display = 'none';
+        toggleFramingOverlay();
+        showMsg('framingMsg', true, 'Snapshot diambil pada ' + d.timestamp + '. Tempel lakban batas aman meja di dalam kotak kuning.');
+      } catch (err) {
+        showMsg('framingMsg', false, 'Gagal terhubung ke server: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '↻ Ambil Ulang Foto';
+      }
+    }
   </script>
+
+  <!-- Modal Cek Framing Snapshot Kamera -->
+  <div id="framingModal" class="modal-bg" onclick="if(event.target===this) closeFramingModal()">
+    <div class="modal-card" style="max-width:820px;">
+      <div class="ch">
+        <span id="framingTitle">Cek Framing Kamera</span>
+        <button onclick="closeFramingModal()" style="padding:2px 8px;">✕</button>
+      </div>
+      <div class="cb" style="display:flex; flex-direction:column; gap:10px; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
+            <input id="framingShowGuide" type="checkbox" checked onchange="toggleFramingOverlay()">
+            <span>Tampilkan Garis Bantu Area Aman (85%)</span>
+          </label>
+          <button id="btnFramingRefresh" class="pri" onclick="refreshFramingSnapshot()">↻ Ambil Ulang Foto</button>
+        </div>
+        <div style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
+          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...</div>
+          <img id="framingImg" alt="Snapshot Kamera" style="width:100%; display:none;">
+          <div id="framingOverlay" style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
+            <span style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
+          </div>
+        </div>
+        <div id="framingMsg" class="msg" style="margin-top:0;"></div>
+        <div style="display:flex; justify-content:flex-end; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button onclick="closeFramingModal()">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Barcode Pairing Scanner USB HID -->
   <div id="hidPairingModal" class="modal-bg" onclick="if(event.target===this) closeHidPairingModal()">

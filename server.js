@@ -967,6 +967,76 @@ app.post('/api/cameras/discover', requireAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
+  const { rtsp = '', cam_id = '' } = req.body || {};
+  const allCams = loadCameras();
+  const camId = String(cam_id || '').trim();
+  const camObj = allCams.find(c => c.id === camId);
+  let targetRtsp = unmaskRtspUrl(rtsp, camObj ? camObj.rtsp : '');
+
+  if (!targetRtsp && camObj) {
+    const src = resolveRecordSource(camObj, allCams);
+    const srcCam = allCams.find(c => c.id === src.sourceId);
+    if (srcCam && srcCam.rtsp) targetRtsp = String(srcCam.rtsp).trim();
+  }
+
+  if (!targetRtsp || !/^rtsp:\/\//i.test(targetRtsp)) {
+    return res.status(400).json({ ok: false, error: 'URL RTSP tidak valid atau belum diisi.' });
+  }
+
+  const args = [
+    '-hide_banner', '-loglevel', 'error',
+    '-rtsp_transport', 'tcp',
+    '-rw_timeout', '5000000',
+    '-i', targetRtsp,
+    '-frames:v', '1',
+    '-vf', 'scale=960:-2',
+    '-f', 'image2pipe',
+    '-vcodec', 'mjpeg',
+    'pipe:1'
+  ];
+
+  const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const chunks = [];
+  let errLog = '';
+  let responded = false;
+
+  const timer = setTimeout(() => {
+    if (responded) return;
+    responded = true;
+    try { ff.kill('SIGKILL'); } catch { }
+    res.status(504).json({ ok: false, error: 'Timeout mengambil snapshot RTSP (10 detik). Cek koneksi/IP kamera.' });
+  }, 10000);
+
+  ff.stdout.on('data', d => chunks.push(d));
+  ff.stderr.on('data', d => { errLog += d.toString(); });
+  ff.on('error', err => {
+    clearTimeout(timer);
+    if (responded) return;
+    responded = true;
+    res.status(500).json({ ok: false, error: 'Gagal menjalankan FFmpeg: ' + err.message });
+  });
+  ff.on('close', code => {
+    clearTimeout(timer);
+    if (responded) return;
+    responded = true;
+    const buf = Buffer.concat(chunks);
+    if (code !== 0 || buf.length === 0) {
+      return res.status(500).json({
+        ok: false,
+        error: 'Gagal mengambil snapshot dari kamera RTSP.',
+        detail: errLog.slice(-400) || 'Pastikan kamera menyala dan username/password RTSP benar.'
+      });
+    }
+    res.json({
+      ok: true,
+      cam_id: camId,
+      timestamp: fmtLocal(Date.now()),
+      dataUrl: 'data:image/jpeg;base64,' + buf.toString('base64')
+    });
+  });
+});
+
 const HID_CONFIG_PATH = path.join(CONFIG_DIR, 'hid_scanners.json');
 
 function loadHidConfig() {
