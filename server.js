@@ -111,11 +111,14 @@ function createStore(dataDir) {
         ).run(resi, cam_id, recCam, meja, zona, scan_time_ms, scan_mode);
         return Number(info.lastInsertRowid);
       },
-      searchScans(q, status) {
+      searchScans(q, status, camId, fromMs, toMs) {
         const where = [];
         const params = [];
         if (q) { where.push('(resi LIKE ? OR note LIKE ?)'); params.push(`%${q}%`, `%${q}%`); }
         if (status) { where.push('status = ?'); params.push(status); }
+        if (camId) { where.push('cam_id = ?'); params.push(camId); }
+        if (Number.isFinite(fromMs)) { where.push('scan_time_ms >= ?'); params.push(fromMs); }
+        if (Number.isFinite(toMs)) { where.push('scan_time_ms <= ?'); params.push(toMs); }
         const sql = `SELECT * FROM scans ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY scan_time_ms DESC LIMIT 200`;
         return db.prepare(sql).all(...params);
       },
@@ -177,10 +180,16 @@ function createStore(dataDir) {
         save();
         return id;
       },
-      searchScans(q, status) {
-        const ql = q.toLowerCase();
+      searchScans(q, status, camId, fromMs, toMs) {
+        const ql = String(q || '').toLowerCase();
         return state.rows
-          .filter(r => (!ql || r.resi.toLowerCase().includes(ql) || (r.note || '').toLowerCase().includes(ql)) && (!status || r.status === status))
+          .filter(r =>
+            (!ql || r.resi.toLowerCase().includes(ql) || (r.note || '').toLowerCase().includes(ql)) &&
+            (!status || r.status === status) &&
+            (!camId || r.cam_id === camId) &&
+            (!Number.isFinite(fromMs) || r.scan_time_ms >= fromMs) &&
+            (!Number.isFinite(toMs) || r.scan_time_ms <= toMs)
+          )
           .sort((a, b) => b.scan_time_ms - a.scan_time_ms)
           .slice(0, 200);
       },
@@ -1242,10 +1251,22 @@ app.post('/api/scan', (req, res) => {
   });
 });
 
+function parseLocalDateBoundMs(dateStr, endOfDay = false) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return NaN;
+  const [, y, mo, d] = m;
+  return endOfDay
+    ? new Date(Number(y), Number(mo) - 1, Number(d), 23, 59, 59, 999).getTime()
+    : new Date(Number(y), Number(mo) - 1, Number(d), 0, 0, 0, 0).getTime();
+}
+
 app.get('/api/search', requireAdmin, (req, res) => {
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '').trim();
-  const rows = store.searchScans(q, status);
+  const camId = String(req.query.cam || '').trim();
+  const fromMs = parseLocalDateBoundMs(req.query.from, false);
+  const toMs = parseLocalDateBoundMs(req.query.to, true);
+  const rows = store.searchScans(q, status, camId, fromMs, toMs);
   res.json(rows.map(r => ({ ...r, time_text: fmtLocal(r.scan_time_ms) })));
 });
 
@@ -1323,54 +1344,55 @@ app.post('/api/backup', requireAdmin, (req, res) => {
 const activeExports = new Set();
 const MAX_CONCURRENT_EXPORTS = 2;
 
-app.post('/api/export', requireAdmin, (req, res) => {
+function loadCameraSegments(recordRoot, recTarget, segmentMs) {
+  const camDir = path.join(recordRoot, recTarget);
+  if (!fs.existsSync(camDir)) return { exists: false, camDir, segments: [] };
+  const rawSegs = fs.readdirSync(camDir)
+    .filter(f => f.endsWith('.mkv'))
+    .map(f => {
+      const fullPath = path.join(camDir, f);
+      let size = 0;
+      let mtimeMs = null;
+      try {
+        const st = fs.statSync(fullPath);
+        size = st.size;
+        mtimeMs = st.mtimeMs;
+      } catch { }
+      return { name: f, file: fullPath, startMs: parseFilenameTimeMs(f), size, mtimeMs };
+    })
+    .filter(seg => seg.startMs !== null && seg.size > 0)
+    .sort((a, b) => a.startMs - b.startMs);
+
+  const segments = rawSegs.map((seg, i) => {
+    const nextStart = i + 1 < rawSegs.length ? rawSegs[i + 1].startMs : Infinity;
+    const maxLogicalEnd = seg.startMs + segmentMs + 120000;
+    const estEnd = Math.min(nextStart, maxLogicalEnd);
+    const endMs = (seg.mtimeMs && seg.mtimeMs > seg.startMs && seg.mtimeMs < estEnd)
+      ? Math.max(seg.mtimeMs, seg.startMs + 5000)
+      : estEnd;
+    return { ...seg, endMs };
+  });
+  return { exists: true, camDir, segments };
+}
+
+function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, wmRawText, tagId, res, onSuccess }) {
   const t0 = Date.now();
   const { recordRoot, exportDir, segmentMs, fontPath } = getRuntimePaths();
   fs.mkdirSync(exportDir, { recursive: true });
 
-  const { scan_id, pre_sec, post_sec, mode = 'wm_fast' } = req.body || {};
-  const exportMode = ['wm_fast', 'wm_720', 'copy'].includes(mode) ? mode : 'wm_fast';
-  const row = store.getScanById(Number(scan_id));
-  if (!row) return res.status(404).json({ ok: false, error: 'Data scan tidak ditemukan' });
-
-  const pre = Math.max(0, Math.min(300, Number.isFinite(Number(pre_sec)) ? Number(pre_sec) : (row.scan_mode === 'end' ? 90 : 5)));
-  const post = Math.max(1, Math.min(600, Number.isFinite(Number(post_sec)) ? Number(post_sec) : (row.scan_mode === 'end' ? 10 : 90)));
-  const startMs = row.scan_time_ms - pre * 1000;
-  const endMs = row.scan_time_ms + post * 1000;
-
-  const allCamsExp = loadCameras();
-  const camCfgExp = allCamsExp.find(c => c.id === row.cam_id);
-  const recSrcExp = camCfgExp ? resolveRecordSource(camCfgExp, allCamsExp) : null;
-  const recTarget = String(row.record_cam || '').trim()
-    || (recSrcExp ? recSrcExp.sourceId : '')
-    || row.cam_id;
-
-  const camDir = path.join(recordRoot, recTarget);
-  if (!fs.existsSync(camDir)) return res.status(404).json({ ok: false, error: `Folder rekaman ${camDir} belum ada (sumber video: ${recTarget})` });
-
-  const segments = fs.readdirSync(camDir)
-    .filter(f => f.endsWith('.mkv'))
-    .map(f => ({ file: path.join(camDir, f), startMs: parseFilenameTimeMs(f) }))
-    .filter(seg => seg.startMs !== null)
-    .sort((a, b) => a.startMs - b.startMs);
-
-  const overlapping = [];
-  for (let i = 0; i < segments.length; i++) {
-    const segStart = segments[i].startMs;
-    const segEnd = i + 1 < segments.length ? segments[i + 1].startMs : segStart + segmentMs;
-    if (segStart <= endMs && segEnd >= startMs) overlapping.push(segments[i]);
+  const { exists, camDir, segments } = loadCameraSegments(recordRoot, recTarget, segmentMs);
+  if (!exists) {
+    return res.status(404).json({ ok: false, error: `Folder rekaman ${camDir} belum ada (sumber video: ${recTarget})` });
   }
+
+  const overlapping = segments.filter(seg => seg.startMs <= endMs && seg.endMs >= startMs);
   if (overlapping.length === 0) {
-    return res.status(404).json({ ok: false, error: 'File rekaman pada jam tersebut tidak ditemukan (mungkin sudah terhapus FIFO)' });
+    return res.status(404).json({ ok: false, error: 'File rekaman pada jam tersebut tidak ditemukan (mungkin sudah terhapus FIFO atau kamera sedang mati/standby)' });
   }
 
-  const safeResi = row.resi.replace(/[^a-zA-Z0-9_-]/g, '') || 'RESI';
-  const suffix = exportMode === 'copy' ? '_raw' : exportMode === 'wm_720' ? '_720p' : '';
-  const outName = `${safeResi}_${row.cam_id}_${row.id}${suffix}.mp4`;
   const outPath = path.join(exportDir, outName);
-
   if (activeExports.has(outPath)) {
-    return res.status(409).json({ ok: false, error: 'Export untuk resi ini sedang diproses. Tunggu beberapa detik.' });
+    return res.status(409).json({ ok: false, error: 'Export untuk klip ini sedang diproses. Tunggu beberapa detik.' });
   }
   if (activeExports.size >= MAX_CONCURRENT_EXPORTS) {
     return res.status(429).json({ ok: false, error: `Server sedang memproses ${activeExports.size} export bersamaan. Coba lagi sebentar.` });
@@ -1380,7 +1402,6 @@ app.post('/api/export', requireAdmin, (req, res) => {
   const seekSec = Math.max(0, (startMs - overlapping[0].startMs) / 1000);
   const durSec = Math.max(3, (endMs - startMs) / 1000);
 
-  // Fast input seeking (-ss SEBELUM -i untuk 1 file, atau inpoint di concat untuk multi-file)
   const inputArgs = [];
   let listPath = null;
   let wmPath = null;
@@ -1388,7 +1409,7 @@ app.post('/api/export', requireAdmin, (req, res) => {
     if (seekSec > 0) inputArgs.push('-ss', seekSec.toFixed(3));
     inputArgs.push('-i', overlapping[0].file);
   } else {
-    listPath = path.join(EXPORT_DIR_SAFE(exportDir), `concat_${row.id}_${Date.now()}.txt`);
+    listPath = path.join(EXPORT_DIR_SAFE(exportDir), `concat_${tagId}_${Date.now()}.txt`);
     const lines = [];
     overlapping.forEach((seg, idx) => {
       lines.push(`file '${seg.file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
@@ -1400,7 +1421,6 @@ app.post('/api/export', requireAdmin, (req, res) => {
 
   let encodeArgs;
   if (exportMode === 'copy') {
-    // Instan 1-2 detik (tanpa re-encode video, audio tetap AAC agar valid di MP4)
     encodeArgs = [
       '-map', '0:v:0',
       '-map', '0:a:0?',
@@ -1410,10 +1430,7 @@ app.post('/api/export', requireAdmin, (req, res) => {
     ];
   } else {
     const fontEsc = fontPath.replace(/\\/g, '/').replace(/:/g, '\\:');
-    const recWmTag = recTarget !== row.cam_id ? ` [vid: ${recTarget}]` : '';
-    const wmLok = formatLokasi(row.meja, row.zona);
-    const wmRawText = `RESI: ${row.resi} | ${row.cam_id}${recWmTag} (${wmLok}) | SCAN: ${fmtLocal(row.scan_time_ms)}`;
-    wmPath = path.join(EXPORT_DIR_SAFE(exportDir), `wm_${row.id}_${Date.now()}.txt`);
+    wmPath = path.join(EXPORT_DIR_SAFE(exportDir), `wm_${tagId}_${Date.now()}.txt`);
     fs.writeFileSync(wmPath, wmRawText, 'utf8');
     const wmPathEsc = wmPath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
     const fontSize = exportMode === 'wm_720' ? 20 : 24;
@@ -1473,8 +1490,126 @@ app.post('/api/export', requireAdmin, (req, res) => {
       return res.status(500).json({ ok: false, error: 'Gagal export FFmpeg', detail: errLog.slice(-600) });
     }
     const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(1));
-    store.setExportFile(row.id, outName);
+    if (onSuccess) onSuccess(outName);
     res.json({ ok: true, url: `/exports/${outName}`, filename: outName, mode: exportMode, record_cam: recTarget, elapsedSec });
+  });
+}
+
+app.post('/api/export', requireAdmin, (req, res) => {
+  const { scan_id, pre_sec, post_sec, mode = 'wm_fast' } = req.body || {};
+  const exportMode = ['wm_fast', 'wm_720', 'copy'].includes(mode) ? mode : 'wm_fast';
+  const row = store.getScanById(Number(scan_id));
+  if (!row) return res.status(404).json({ ok: false, error: 'Data scan tidak ditemukan' });
+
+  const pre = Math.max(0, Math.min(300, Number.isFinite(Number(pre_sec)) ? Number(pre_sec) : (row.scan_mode === 'end' ? 90 : 5)));
+  const post = Math.max(1, Math.min(600, Number.isFinite(Number(post_sec)) ? Number(post_sec) : (row.scan_mode === 'end' ? 10 : 90)));
+  const startMs = row.scan_time_ms - pre * 1000;
+  const endMs = row.scan_time_ms + post * 1000;
+
+  const allCamsExp = loadCameras();
+  const camCfgExp = allCamsExp.find(c => c.id === row.cam_id);
+  const recSrcExp = camCfgExp ? resolveRecordSource(camCfgExp, allCamsExp) : null;
+  const recTarget = String(row.record_cam || '').trim()
+    || (recSrcExp ? recSrcExp.sourceId : '')
+    || row.cam_id;
+
+  const safeResi = row.resi.replace(/[^a-zA-Z0-9_-]/g, '') || 'RESI';
+  const suffix = exportMode === 'copy' ? '_raw' : exportMode === 'wm_720' ? '_720p' : '';
+  const outName = `${safeResi}_${row.cam_id}_${row.id}${suffix}.mp4`;
+  const recWmTag = recTarget !== row.cam_id ? ` [vid: ${recTarget}]` : '';
+  const wmLok = formatLokasi(row.meja, row.zona);
+  const wmRawText = `RESI: ${row.resi} | ${row.cam_id}${recWmTag} (${wmLok}) | SCAN: ${fmtLocal(row.scan_time_ms)}`;
+
+  runFfmpegClipExport({
+    recTarget,
+    startMs,
+    endMs,
+    outName,
+    exportMode,
+    wmRawText,
+    tagId: row.id,
+    res,
+    onSuccess: name => store.setExportFile(row.id, name)
+  });
+});
+
+app.get('/api/video/segments', requireAdmin, (req, res) => {
+  const camId = String(req.query.cam_id || '').trim();
+  const dateStr = String(req.query.date || '').trim();
+  if (!camId) return res.status(400).json({ ok: false, error: 'cam_id wajib diisi' });
+
+  const allCams = loadCameras();
+  const camCfg = allCams.find(c => c.id === camId);
+  const recSrc = camCfg ? resolveRecordSource(camCfg, allCams) : null;
+  const recTarget = (recSrc && recSrc.sourceId) ? recSrc.sourceId : camId;
+  const { recordRoot, segmentMs } = getRuntimePaths();
+  const { exists, segments } = loadCameraSegments(recordRoot, recTarget, segmentMs);
+  if (!exists) return res.json({ ok: true, cam_id: camId, record_cam: recTarget, segments: [] });
+
+  let filtered = segments;
+  if (dateStr) {
+    const fromMs = parseLocalDateBoundMs(dateStr, false);
+    const toMs = parseLocalDateBoundMs(dateStr, true);
+    if (Number.isFinite(fromMs) && Number.isFinite(toMs)) {
+      filtered = segments.filter(s => s.endMs >= fromMs && s.startMs <= toMs);
+    }
+  }
+
+  res.json({
+    ok: true,
+    cam_id: camId,
+    record_cam: recTarget,
+    segments: filtered.map(s => ({
+      name: s.name,
+      startMs: s.startMs,
+      endMs: s.endMs,
+      startText: fmtLocal(s.startMs),
+      endText: fmtLocal(s.endMs),
+      sizeMb: Number((s.size / 1024 / 1024).toFixed(1))
+    }))
+  });
+});
+
+app.post('/api/video/cut', requireAdmin, (req, res) => {
+  const { cam_id, date, time, duration_sec = 90, mode = 'wm_fast', label = '' } = req.body || {};
+  const camId = String(cam_id || '').trim();
+  if (!camId) return res.status(400).json({ ok: false, error: 'Pilih kamera/pos terlebih dahulu' });
+
+  const dm = String(date || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const tm = String(time || '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!dm || !tm) {
+    return res.status(400).json({ ok: false, error: 'Format tanggal (YYYY-MM-DD) dan jam (HH:MM:SS) wajib valid' });
+  }
+
+  const startMs = new Date(
+    Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]),
+    Number(tm[1]), Number(tm[2]), Number(tm[3] || 0), 0
+  ).getTime();
+  const dur = Math.max(5, Math.min(600, Number(duration_sec) || 90));
+  const endMs = startMs + dur * 1000;
+  const exportMode = ['wm_fast', 'wm_720', 'copy'].includes(mode) ? mode : 'wm_fast';
+
+  const allCams = loadCameras();
+  const camCfg = allCams.find(c => c.id === camId);
+  const recSrc = camCfg ? resolveRecordSource(camCfg, allCams) : null;
+  const recTarget = (recSrc && recSrc.sourceId) ? recSrc.sourceId : camId;
+  const suffix = exportMode === 'copy' ? '_raw' : exportMode === 'wm_720' ? '_720p' : '';
+  const stamp = `${dm[1]}${dm[2]}${dm[3]}_${String(tm[1]).padStart(2, '0')}${String(tm[2]).padStart(2, '0')}${String(tm[3] || '00').padStart(2, '0')}`;
+  const outName = `MANUAL_${camId}_${stamp}_${dur}s${suffix}.mp4`;
+
+  const lok = camCfg ? formatLokasi(camCfg.meja, camCfg.zona) : camId;
+  const noteTag = String(label || '').trim() ? ` | ${String(label).trim().slice(0, 40)}` : '';
+  const wmRawText = `MANUAL: ${camId} (${lok}) | ${fmtLocal(startMs)} (${dur}s)${noteTag}`;
+
+  runFfmpegClipExport({
+    recTarget,
+    startMs,
+    endMs,
+    outName,
+    exportMode,
+    wmRawText,
+    tagId: 'manual',
+    res
   });
 });
 

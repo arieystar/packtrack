@@ -533,8 +533,9 @@
 
   <div class="tabs">
     <button class="tab-btn active" id="tb-resi" onclick="switchTab('resi')">1. Cari Resi &amp; Export MP4</button>
-    <button class="tab-btn" id="tb-storage" onclick="switchTab('storage')">2. Storage, Start/Stop &amp; Jadwal</button>
-    <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">3. Pengaturan Meja &amp; Kamera</button>
+    <button class="tab-btn" id="tb-manual" onclick="switchTab('manual')">2. Cari Video Manual (Tanpa Resi)</button>
+    <button class="tab-btn" id="tb-storage" onclick="switchTab('storage')">3. Storage, Start/Stop &amp; Jadwal</button>
+    <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">4. Pengaturan Meja &amp; Kamera</button>
   </div>
 
   <!-- TAB 1: RESI & EXPORT -->
@@ -558,9 +559,12 @@
       <div class="card">
         <div class="ch">
           <span>Daftar Resi Tersimpan</span>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
               onkeydown="if(event.key==='Enter') loadScans()">
+            <select id="fCam" onchange="loadScans()">
+              <option value="">Semua Kamera</option>
+            </select>
             <select id="fStatus" onchange="loadScans()">
               <option value="">Semua Status</option>
               <option value="packed">Packed</option>
@@ -569,6 +573,9 @@
               <option value="menang">Menang</option>
               <option value="kalah">Kalah</option>
             </select>
+            <input id="fFrom" type="date" title="Dari tanggal" onchange="loadScans()">
+            <input id="fTo" type="date" title="Sampai tanggal" onchange="loadScans()">
+            <button onclick="resetSearchFilters()" title="Reset semua filter">Reset</button>
           </div>
         </div>
         <div style="max-height:540px; overflow-y:auto;">
@@ -593,7 +600,72 @@
     </div>
   </div>
 
-  <!-- TAB 2: PENGATURAN STORAGE, START/STOP & JADWAL -->
+  <!-- TAB 2: CARI VIDEO MANUAL (TANPA RESI) -->
+  <div class="pane" id="pane-manual">
+    <div class="wrap">
+      <div class="card">
+        <div class="ch">
+          <span>Cari &amp; Potong Rekaman Manual (Pengganti NVR)</span>
+          <span style="font-size:11.5px; font-weight:400; color:#525d6d;">Untuk paket lupa scan / cek kejadian di
+            meja</span>
+        </div>
+        <div class="cb">
+          <div class="grid-2">
+            <div class="field">
+              <label>Kamera / Meja Packing</label>
+              <select id="mvCam" onchange="loadManualSegments()"></select>
+            </div>
+            <div class="field">
+              <label>Tanggal Rekaman</label>
+              <input id="mvDate" type="date" onchange="loadManualSegments()">
+            </div>
+            <div class="field">
+              <label>Jam Mulai Potong (HH:MM:SS)</label>
+              <input id="mvStartTime" type="time" step="1" value="08:00:00">
+            </div>
+            <div class="field">
+              <label>Durasi Klip (Detik, maks. 600)</label>
+              <input id="mvDur" type="number" min="5" max="600" value="90">
+            </div>
+            <div class="field">
+              <label>Mode Export</label>
+              <select id="mvMode">
+                <option value="wm_fast">Cepat + Watermark (1080p H.264)</option>
+                <option value="wm_720">Super Cepat + Watermark (720p H.264)</option>
+                <option value="copy">Instan Tanpa Watermark (Cek Cepat H.264)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Catatan Watermark (opsional)</label>
+              <input id="mvLabel" type="text" placeholder="Contoh: Cek barang jatuh / lupa scan">
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+            <button onclick="loadManualSegments()">Cek Segmen Rekaman Tersedia</button>
+            <button id="btnManualCut" class="pri" onclick="runManualVideoCut()">Potong &amp; Putar Video</button>
+          </div>
+          <div id="mvMsg" class="msg"></div>
+          <div style="margin-top:12px;">
+            <strong style="font-size:12px;">Daftar Segmen Rekaman Tersedia (klik untuk isi Jam Mulai):</strong>
+            <div id="mvSegList"
+              style="margin-top:6px; max-height:260px; overflow-y:auto; border:1px solid #e5e7eb; border-radius:4px; padding:6px; background:#f9fafb;">
+              <em style="color:#6b7280;">Pilih kamera dan tanggal, lalu klik "Cek Segmen Rekaman Tersedia".</em>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ch"><span>Hasil Pemotongan Video Manual</span></div>
+        <div class="cb" id="mvPreviewBox">
+          <em style="color:#6b7280;">Belum ada video dipotong. Pilih jam &amp; durasi di sebelah kiri lalu klik "Potong
+            &amp; Putar Video".</em>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: PENGATURAN STORAGE, START/STOP & JADWAL -->
   <div class="pane" id="pane-storage">
     <div class="card">
       <div class="ch">
@@ -765,8 +837,11 @@
       <div class="ch">
         <span>Edit Daftar Kamera / Pos &amp; Prefix Scanner (Tiap baris = 1 Pos · Bisa 1 Kamera untuk 2+ Pos)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button onclick="openHidPairingModal()" title="Cetak stiker barcode pairing per meja & lihat scanner USB yang terhubung">🏷️ Barcode Pairing Scanner</button>
-          <button onclick="openCamScanModal()" title="Auto-detect kamera di switch lokal atau scan range IP tertentu">🔍 Scan Kamera Lokal</button>
+          <button onclick="openHidPairingModal()"
+            title="Cetak stiker barcode pairing per meja & lihat scanner USB yang terhubung">🏷️ Barcode Pairing
+            Scanner</button>
+          <button onclick="openCamScanModal()" title="Auto-detect kamera di switch lokal atau scan range IP tertentu">🔍
+            Scan Kamera Lokal</button>
           <button onclick="addCamRow(false)">+ Tambah Kamera (RTSP)</button>
           <button onclick="addCamRow(true)"
             title="Tambah pos/scanner baru yang menumpang video kamera induk (tanpa koneksi RTSP ganda)">+ Tambah Pos
@@ -881,10 +956,18 @@
         if (!confirm('Ada perubahan kamera/pengaturan yang belum disimpan. Pindah tab dan buang perubahan?')) return;
         cfgDirty = false;
       }
-      ['resi', 'storage', 'cams'].forEach(t => {
+      ['resi', 'manual', 'storage', 'cams'].forEach(t => {
         document.getElementById('pane-' + t).classList.toggle('active', t === name);
         document.getElementById('tb-' + t).classList.toggle('active', t === name);
       });
+      if (name === 'manual') {
+        const mvDate = document.getElementById('mvDate');
+        if (mvDate && !mvDate.value) {
+          const d = new Date();
+          mvDate.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        loadManualSegments();
+      }
       if (name === 'storage' || name === 'cams') loadConfig();
     }
     function debouncedLoad() {
@@ -982,6 +1065,29 @@
             (c.health.ageSec !== undefined ? ' | File terakhir ' + c.health.ageSec + 's lalu' : '');
           return '<span class="cam-chip ' + cls + '" title="' + esc(title) + '">' + esc(c.id + viaTxt) + ': ' + esc(st) + '</span>';
         }).join('');
+
+        const fCam = document.getElementById('fCam');
+        if (fCam && Array.isArray(d.cameras)) {
+          const curCam = fCam.value;
+          const opts = '<option value="">Semua Kamera</option>' + d.cameras.map(c =>
+            '<option value="' + esc(c.id) + '">' + esc(c.id + ' (' + formatLokasi(c.meja, c.zona) + ')') + '</option>'
+          ).join('');
+          if (fCam.innerHTML !== opts) {
+            fCam.innerHTML = opts;
+            fCam.value = curCam;
+          }
+        }
+        const mvCam = document.getElementById('mvCam');
+        if (mvCam && Array.isArray(d.cameras)) {
+          const curMv = mvCam.value;
+          const mvOpts = d.cameras.map(c =>
+            '<option value="' + esc(c.id) + '">' + esc(c.id + ' (' + formatLokasi(c.meja, c.zona) + ')' + (c.record_from ? ' [via ' + c.record_from + ']' : '')) + '</option>'
+          ).join('');
+          if (mvCam.innerHTML !== mvOpts) {
+            mvCam.innerHTML = mvOpts;
+            if (curMv) mvCam.value = curMv;
+          }
+        }
       } catch {
         document.getElementById('hddInfo').textContent = 'Server terputus';
       }
@@ -999,16 +1105,102 @@
       ).join('') + limitNote) || '<tr><td colspan="4"><em>Belum ada data.</em></td></tr>';
     }
 
+    function resetSearchFilters() {
+      document.getElementById('q').value = '';
+      document.getElementById('fCam').value = '';
+      document.getElementById('fStatus').value = '';
+      document.getElementById('fFrom').value = '';
+      document.getElementById('fTo').value = '';
+      loadScans();
+    }
+
     async function loadScans() {
       const q = document.getElementById('q').value;
+      const cam = document.getElementById('fCam').value;
       const st = document.getElementById('fStatus').value;
-      const r = await fetch('/api/search?q=' + encodeURIComponent(q) + '&status=' + encodeURIComponent(st));
+      const from = document.getElementById('fFrom').value;
+      const to = document.getElementById('fTo').value;
+      const url = '/api/search?q=' + encodeURIComponent(q) +
+        '&cam=' + encodeURIComponent(cam) +
+        '&status=' + encodeURIComponent(st) +
+        '&from=' + encodeURIComponent(from) +
+        '&to=' + encodeURIComponent(to);
+      const r = await fetch(url);
       scansData = await r.json();
       if (activeRow) {
         const refreshed = scansData.find(x => x.id === activeRow.id);
         if (refreshed) activeRow = refreshed;
       }
       renderRows();
+    }
+
+    async function loadManualSegments() {
+      const camId = (document.getElementById('mvCam') && document.getElementById('mvCam').value) || '';
+      const dateVal = (document.getElementById('mvDate') && document.getElementById('mvDate').value) || '';
+      const listEl = document.getElementById('mvSegList');
+      if (!camId || !listEl) return;
+      listEl.innerHTML = '<em style="color:#6b7280;">Memuat daftar rekaman...</em>';
+      try {
+        const r = await fetch('/api/video/segments?cam_id=' + encodeURIComponent(camId) + '&date=' + encodeURIComponent(dateVal));
+        const d = await r.json();
+        if (!d.ok) {
+          listEl.innerHTML = '<span style="color:#b91c1c;">' + esc(d.error || 'Gagal memuat segmen') + '</span>';
+          return;
+        }
+        if (!d.segments || !d.segments.length) {
+          listEl.innerHTML = '<em style="color:#6b7280;">Tidak ada file rekaman .mkv pada tanggal ini' + (d.record_cam && d.record_cam !== camId ? ' (sumber: ' + esc(d.record_cam) + ')' : '') + '.</em>';
+          return;
+        }
+        listEl.innerHTML = d.segments.map(s => {
+          const stTime = s.startText.slice(11, 19);
+          const endTime = s.endText.slice(11, 19);
+          return '<div class="folder-row" onclick="pickManualSegment(\'' + esc(stTime) + '\')">' +
+            '<span style="font-family:Consolas,monospace; font-weight:600; color:#1d4ed8;">' + esc(stTime) + ' – ' + esc(endTime) + '</span>' +
+            '<span style="font-size:11.5px; color:#525d6d; margin-left:auto;">' + s.sizeMb + ' MB</span>' +
+            '</div>';
+        }).join('');
+      } catch (err) {
+        listEl.innerHTML = '<span style="color:#b91c1c;">Error: ' + esc(err.message) + '</span>';
+      }
+    }
+
+    function pickManualSegment(timeStr) {
+      const inp = document.getElementById('mvStartTime');
+      if (inp) inp.value = timeStr;
+      showMsg('mvMsg', true, 'Jam mulai diisi ke ' + timeStr + '. Atur detik/durasi lalu klik "Potong & Putar Video".');
+    }
+
+    async function runManualVideoCut() {
+      const cam_id = document.getElementById('mvCam').value;
+      const date = document.getElementById('mvDate').value;
+      const time = document.getElementById('mvStartTime').value;
+      const duration_sec = Number(document.getElementById('mvDur').value) || 90;
+      const mode = document.getElementById('mvMode').value;
+      const label = document.getElementById('mvLabel').value.trim();
+      const btn = document.getElementById('btnManualCut');
+      btn.disabled = true;
+      showMsg('mvMsg', true, 'Memotong rekaman video, mohon tunggu...');
+      try {
+        const r = await fetch('/api/video/cut', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cam_id, date, time, duration_sec, mode, label })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          showMsg('mvMsg', false, d.error + (d.detail ? ' | ' + d.detail : ''));
+          return;
+        }
+        showMsg('mvMsg', true, 'Berhasil dipotong dalam ' + (d.elapsedSec ?? '-') + ' detik: ' + d.filename);
+        document.getElementById('mvPreviewBox').innerHTML =
+          '<div><strong>' + esc(d.filename) + '</strong> (sumber: <code>' + esc(d.record_cam) + '</code>)</div>' +
+          '<video src="/exports/' + encodeURIComponent(d.filename) + '?t=' + Date.now() + '" controls autoplay style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+          '<div style="margin-top:6px;"><a href="/exports/' + encodeURIComponent(d.filename) + '" download>Unduh MP4 (' + esc(d.filename) + ')</a></div>';
+      } catch (err) {
+        showMsg('mvMsg', false, 'Gagal terhubung ke server: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function updateDurInfo() {
@@ -1047,9 +1239,9 @@
         '<div id="durInfo" style="font-size:11.5px; color:#525d6d; margin-bottom:8px;"></div>' +
         '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">' +
         '<select id="exportMode">' +
-        '<option value="wm_fast">Cepat + Watermark (1080p Asli)</option>' +
-        '<option value="wm_720">Super Cepat + Watermark (720p, File Ringan)</option>' +
-        '<option value="copy">Instan Tanpa Watermark (~1-2 dtk, Cek Cepat)</option>' +
+        '<option value="wm_fast">Cepat + Watermark (1080p H.264)</option>' +
+        '<option value="wm_720">Super Cepat + Watermark (720p H.264, Ringan)</option>' +
+        '<option value="copy">Instan Tanpa Watermark (Cek Cepat H.264)</option>' +
         '</select>' +
         '<button id="btnExport" class="pri" onclick="doExport()">Potong &amp; Export MP4</button>' +
         '<button onclick="copyBanding()">Salin Teks Banding</button></div>' +
@@ -1474,7 +1666,7 @@
         } else {
           document.getElementById('scanSubnetHint').textContent = 'Tidak ada adapter LAN lokal terdeteksi.';
         }
-      } catch {}
+      } catch { }
     }
 
     function closeCamScanModal() {
@@ -1609,17 +1801,17 @@
 
     // ===== CODE 128B BARCODE SVG GENERATOR & HID PAIRING MODAL =====
     const CODE128_PATTERNS = [
-      '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
-      '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
-      '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
-      '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
-      '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
-      '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
-      '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
-      '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
-      '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
-      '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
-      '114131','311141','411131','211412','211214','211232','2331112'
+      '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+      '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+      '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+      '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+      '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+      '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+      '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+      '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+      '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+      '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+      '114131', '311141', '411131', '211412', '211214', '211232', '2331112'
     ];
 
     function renderCode128Svg(text, height = 52) {
@@ -1764,8 +1956,11 @@
         <button onclick="closeHidPairingModal()" style="padding:2px 8px;">✕</button>
       </div>
       <div class="cb" style="display:flex; flex-direction:column; gap:12px; overflow-y:auto;">
-        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:10px; font-size:12.5px; color:#1e3a8a;">
-          <strong>Cara pakai:</strong> Biarkan scanner dalam mode default pabrik (USB Keyboard/HID). Jalankan layanan <code>packtrack-hid</code> (<code>node hid-bridge.js</code>), lalu tembak barcode <strong>PAIR|CAM-xx</strong> di bawah menggunakan scanner meja masing-masing.
+        <div
+          style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:10px; font-size:12.5px; color:#1e3a8a;">
+          <strong>Cara pakai:</strong> Biarkan scanner dalam mode default pabrik (USB Keyboard/HID). Jalankan layanan
+          <code>packtrack-hid</code> (<code>node hid-bridge.js</code>), lalu tembak barcode <strong>PAIR|CAM-xx</strong>
+          di bawah menggunakan scanner meja masing-masing.
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1788,11 +1983,13 @@
         </div>
         <div id="hidPairMsg" class="msg" style="margin-top:0;"></div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #e5e7eb; padding-top:10px;">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #e5e7eb; padding-top:10px;">
           <strong>Stiker Barcode Pairing per Pos (Siap Scan / Cetak):</strong>
           <button class="pri" onclick="printPairingBarcodes()">🖨️ Cetak Semua Barcode Pairing</button>
         </div>
-        <div id="hidBarcodeCards" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px;"></div>
+        <div id="hidBarcodeCards"
+          style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px;"></div>
 
         <div style="display:flex; justify-content:flex-end; border-top:1px solid #e5e7eb; padding-top:8px;">
           <button onclick="closeHidPairingModal()">Tutup</button>
@@ -1822,24 +2019,30 @@
           <div class="field" style="margin-bottom:0;">
             <label>Port Target (pisahkan koma)</label>
             <input id="scanPorts" type="text" value="554, 8554" placeholder="554, 8554">
-            <label style="display:flex; align-items:center; gap:6px; margin-top:4px; font-weight:normal; cursor:pointer;">
-              <input id="scanIncludeOnvif" type="checkbox" checked style="width:auto;"> Sertakan ONVIF Multicast Discovery
+            <label
+              style="display:flex; align-items:center; gap:6px; margin-top:4px; font-weight:normal; cursor:pointer;">
+              <input id="scanIncludeOnvif" type="checkbox" checked style="width:auto;"> Sertakan ONVIF Multicast
+              Discovery
             </label>
           </div>
         </div>
 
-        <div id="scanRangeBox" class="grid2" style="gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; display:none;">
+        <div id="scanRangeBox" class="grid2"
+          style="gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; display:none;">
           <div class="field" style="margin-bottom:0;">
             <label>Start IP – End IP</label>
             <div style="display:flex; gap:6px; align-items:center;">
-              <input id="scanStartIp" type="text" placeholder="192.168.1.1" style="font-family:Consolas,monospace;" oninput="scanRangeEdited=true">
+              <input id="scanStartIp" type="text" placeholder="192.168.1.1" style="font-family:Consolas,monospace;"
+                oninput="scanRangeEdited=true">
               <span>s/d</span>
-              <input id="scanEndIp" type="text" placeholder="192.168.1.254" style="font-family:Consolas,monospace;" oninput="scanRangeEdited=true">
+              <input id="scanEndIp" type="text" placeholder="192.168.1.254" style="font-family:Consolas,monospace;"
+                oninput="scanRangeEdited=true">
             </div>
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Atau CIDR (opsional, menimpa Start/End IP)</label>
-            <input id="scanCidr" type="text" placeholder="contoh: 192.168.1.0/24" style="font-family:Consolas,monospace;">
+            <input id="scanCidr" type="text" placeholder="contoh: 192.168.1.0/24"
+              style="font-family:Consolas,monospace;">
           </div>
         </div>
 
@@ -1855,7 +2058,8 @@
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <span style="font-size:11.5px; color:#525d6d;">Maksimal 1.024 IP per scan. Hasil tidak langsung menimpa cameras.json.</span>
+          <span style="font-size:11.5px; color:#525d6d;">Maksimal 1.024 IP per scan. Hasil tidak langsung menimpa
+            cameras.json.</span>
           <button id="btnRunCamScan" class="pri" onclick="runCamScan()">Mulai Scan</button>
         </div>
 
