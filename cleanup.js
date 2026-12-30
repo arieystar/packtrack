@@ -50,20 +50,32 @@ function cleanupOldExports(exportDir, retentionMs) {
   if (!fs.existsSync(exportDir)) return;
   const now = Date.now();
   let removed = 0;
-  for (const name of fs.readdirSync(exportDir)) {
-    const fp = path.join(exportDir, name);
-    try {
-      const st = fs.statSync(fp);
-      if (name.endsWith('.mp4') && (now - st.mtimeMs > retentionMs)) {
-        fs.unlinkSync(fp);
-        removed++;
-      } else if (/^concat_.*\.txt$/.test(name) && (now - st.mtimeMs > SAFE_AGE_MS)) {
-        fs.unlinkSync(fp);
+
+  function walk(dir, isRoot) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fp = path.join(dir, entry.name);
+      try {
+        if (entry.isDirectory()) {
+          walk(fp, false);
+          if (fs.readdirSync(fp).length === 0) {
+            fs.rmdirSync(fp);
+          }
+          continue;
+        }
+        const st = fs.statSync(fp);
+        if (entry.name.endsWith('.mp4') && (now - st.mtimeMs > retentionMs)) {
+          fs.unlinkSync(fp);
+          removed++;
+        } else if (/^(concat|wm)_.*\.txt$/.test(entry.name) && (now - st.mtimeMs > SAFE_AGE_MS)) {
+          fs.unlinkSync(fp);
+        }
+      } catch (e) {
+        console.warn('[Cleanup v10] Gagal proses export lama:', fp, e.message);
       }
-    } catch (e) {
-      console.warn('[Cleanup v10] Gagal proses export lama:', fp, e.message);
     }
   }
+
+  walk(exportDir, true);
   if (removed > 0) console.log(`[Cleanup v10] Hapus ${removed} klip MP4 export lama di ${exportDir}`);
 }
 

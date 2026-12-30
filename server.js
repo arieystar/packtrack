@@ -34,6 +34,8 @@ const DEFAULT_SETTINGS = {
   duplicate_check: true,
   dup_debounce_sec: 5,
   min_resi_length: 5,
+  max_resi_length: 35,
+  reject_prefixes: "",
   repack_keyword: "REPACK",
   export_retention_days: 30,
   admin_pin: ""
@@ -502,11 +504,28 @@ app.get('/api/display-state', (req, res) => {
   });
 });
 
-app.get('/exports/:filename', requireAdmin, (req, res) => {
-  const safeName = path.basename(req.params.filename);
+function resolveSafeExportPath(exportDir, relOrName) {
+  const root = path.resolve(exportDir);
+  const cleanRel = String(relOrName || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!cleanRel) return null;
+  const full = path.resolve(root, cleanRel);
+  if (full !== root && !full.startsWith(root + path.sep)) return null;
+  return full;
+}
+
+function formatDateFolder(ms) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+app.get('/exports/*', requireAdmin, (req, res) => {
+  const relPath = req.params[0] || '';
   const { exportDir } = getRuntimePaths();
-  const fullPath = path.join(exportDir, safeName);
-  if (!fs.existsSync(fullPath)) return res.status(404).send('File export tidak ditemukan');
+  const fullPath = resolveSafeExportPath(exportDir, relPath);
+  if (!fullPath || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    return res.status(404).send('File export tidak ditemukan');
+  }
   res.sendFile(fullPath);
 });
 
@@ -832,6 +851,8 @@ app.post('/api/config/settings', requireAdmin, (req, res) => {
     duplicate_check: body.duplicate_check !== undefined ? Boolean(body.duplicate_check) : (cur.duplicate_check !== false),
     dup_debounce_sec: Math.min(30, Math.max(0, Number(body.dup_debounce_sec !== undefined ? body.dup_debounce_sec : cur.dup_debounce_sec) || 0)),
     min_resi_length: Math.min(30, Math.max(1, Number(body.min_resi_length !== undefined ? body.min_resi_length : cur.min_resi_length) || 5)),
+    max_resi_length: Math.min(60, Math.max(10, Number(body.max_resi_length !== undefined ? body.max_resi_length : cur.max_resi_length) || 35)),
+    reject_prefixes: String(body.reject_prefixes !== undefined ? body.reject_prefixes : (cur.reject_prefixes || '')).trim(),
     repack_keyword: String(body.repack_keyword !== undefined ? body.repack_keyword : (cur.repack_keyword || 'REPACK')).trim().toUpperCase() || 'REPACK',
     export_retention_days: Math.min(365, Math.max(1, Number(body.export_retention_days !== undefined ? body.export_retention_days : cur.export_retention_days) || 30)),
     admin_pin: nextPin
@@ -1166,19 +1187,40 @@ app.post('/api/scan', (req, res) => {
     });
   }
 
-  // 2. Filter panjang minimal resi (cegah salah tembak kode pendek / noise)
+  // 2. Filter validasi resi (tolak URL/spasi, rentang panjang wajar, dan blacklist awalan)
   const minLen = Math.max(1, Number(cfg.min_resi_length) || 5);
-  if (resi.length < minLen) {
-    const errMsg = `Kode terlalu pendek (${resi.length} karakter, min. ${minLen}) di ${curLok} (${cam.id}): "${resi}"`;
+  const maxLen = Math.max(minLen, Number(cfg.max_resi_length) || 35);
+  const rejectList = String(cfg.reject_prefixes || '')
+    .split(/[,\n;]+/)
+    .map(s => s.trim().toUpperCase())
+    .filter(Boolean);
+
+  let rejectReason = '';
+  if (/^(https?:\/\/|www\.)/i.test(resi)) {
+    rejectReason = `Terdeteksi QR URL/Link (bukan resi pengiriman) di ${curLok} (${cam.id})`;
+  } else if (/\s/.test(resi)) {
+    rejectReason = `Kode mengandung spasi (bukan format resi) di ${curLok} (${cam.id}): "${resi}"`;
+  } else if (resi.length < minLen) {
+    rejectReason = `Kode terlalu pendek (${resi.length} karakter, min. ${minLen}) di ${curLok} (${cam.id}): "${resi}"`;
+  } else if (resi.length > maxLen) {
+    rejectReason = `Kode terlalu panjang (${resi.length} karakter, maks. ${maxLen}) di ${curLok} (${cam.id})`;
+  } else {
+    const matchedPrefix = rejectList.find(pfx => resi.toUpperCase().startsWith(pfx));
+    if (matchedPrefix) {
+      rejectReason = `Awalan "${matchedPrefix}" masuk daftar tolak (Blacklist SKU/Produk) di ${curLok} (${cam.id})`;
+    }
+  }
+
+  if (rejectReason) {
     broadcastEvent({
       type: 'invalid',
       resi,
       cam_id: cam.id,
       meja: cam.meja,
       zona: cam.zona || '',
-      error: errMsg
+      error: rejectReason
     });
-    return res.status(400).json({ ok: false, invalid: true, error: errMsg });
+    return res.status(400).json({ ok: false, invalid: true, error: rejectReason });
   }
 
   // Cek apakah kamera sedang dalam mode RE-PACK aktif
@@ -1218,8 +1260,8 @@ app.post('/api/scan', (req, res) => {
         const nextNote = existing.note ? `${existing.note}\n${trail}` : trail;
         if (existing.export_file) {
           const { exportDir } = getRuntimePaths();
-          const oldExp = path.join(exportDir, path.basename(existing.export_file));
-          try { if (fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch (uErr) {
+          const oldExp = resolveSafeExportPath(exportDir, existing.export_file);
+          try { if (oldExp && fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch (uErr) {
             console.warn('[REPACK] Gagal hapus file export lama:', oldExp, uErr.message);
           }
         }
@@ -1360,8 +1402,8 @@ app.delete('/api/scans/:id', requireAdmin, (req, res) => {
   if (!row) return res.status(404).json({ ok: false, error: 'Data tidak ditemukan' });
   if (row.export_file) {
     const { exportDir } = getRuntimePaths();
-    const expPath = path.join(exportDir, path.basename(row.export_file));
-    try { if (fs.existsSync(expPath)) fs.unlinkSync(expPath); } catch { }
+    const expPath = resolveSafeExportPath(exportDir, row.export_file);
+    try { if (expPath && fs.existsSync(expPath)) fs.unlinkSync(expPath); } catch { }
   }
   store.deleteScan(id);
   res.json({ ok: true, id });
@@ -1461,7 +1503,12 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     return res.status(404).json({ ok: false, error: 'File rekaman pada jam tersebut tidak ditemukan (mungkin sudah terhapus FIFO atau kamera sedang mati/standby)' });
   }
 
-  const outPath = path.join(exportDir, outName);
+  const outPath = resolveSafeExportPath(exportDir, outName);
+  if (!outPath) {
+    return res.status(400).json({ ok: false, error: 'Path output export tidak valid.' });
+  }
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const relName = path.relative(exportDir, outPath).replace(/\\/g, '/');
   if (activeExports.has(outPath)) {
     return res.status(409).json({ ok: false, error: 'Export untuk klip ini sedang diproses. Tunggu beberapa detik.' });
   }
@@ -1561,8 +1608,8 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
       return res.status(500).json({ ok: false, error: 'Gagal export FFmpeg', detail: errLog.slice(-600) });
     }
     const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(1));
-    if (onSuccess) onSuccess(outName);
-    res.json({ ok: true, url: `/exports/${outName}`, filename: outName, mode: exportMode, record_cam: recTarget, elapsedSec });
+    if (onSuccess) onSuccess(relName);
+    res.json({ ok: true, url: `/exports/${relName}`, filename: relName, mode: exportMode, record_cam: recTarget, elapsedSec });
   });
 }
 
@@ -1586,7 +1633,9 @@ app.post('/api/export', requireAdmin, (req, res) => {
 
   const safeResi = row.resi.replace(/[^a-zA-Z0-9_-]/g, '') || 'RESI';
   const suffix = exportMode === 'copy' ? '_raw' : exportMode === 'wm_720' ? '_720p' : '';
-  const outName = `${safeResi}_${row.cam_id}_${row.id}${suffix}.mp4`;
+  const dateSub = formatDateFolder(row.scan_time_ms || Date.now());
+  const camSub = String(row.cam_id || recTarget).replace(/[^a-zA-Z0-9_-]/g, '') || 'CAM';
+  const outName = `${dateSub}/${camSub}/${safeResi}_${row.cam_id}_${row.id}${suffix}.mp4`;
   const recWmTag = recTarget !== row.cam_id ? ` [vid: ${recTarget}]` : '';
   const wmLok = formatLokasi(row.meja, row.zona);
   const wmRawText = `RESI: ${row.resi} | ${row.cam_id}${recWmTag} (${wmLok}) | SCAN: ${fmtLocal(row.scan_time_ms)}`;
@@ -1666,7 +1715,8 @@ app.post('/api/video/cut', requireAdmin, (req, res) => {
   const recTarget = (recSrc && recSrc.sourceId) ? recSrc.sourceId : camId;
   const suffix = exportMode === 'copy' ? '_raw' : exportMode === 'wm_720' ? '_720p' : '';
   const stamp = `${dm[1]}${dm[2]}${dm[3]}_${String(tm[1]).padStart(2, '0')}${String(tm[2]).padStart(2, '0')}${String(tm[3] || '00').padStart(2, '0')}`;
-  const outName = `MANUAL_${camId}_${stamp}_${dur}s${suffix}.mp4`;
+  const camSub = camId.replace(/[^a-zA-Z0-9_-]/g, '') || 'CAM';
+  const outName = `${dm[1]}-${dm[2]}-${dm[3]}/${camSub}/MANUAL_${camId}_${stamp}_${dur}s${suffix}.mp4`;
 
   const lok = camCfg ? formatLokasi(camCfg.meja, camCfg.zona) : camId;
   const noteTag = String(label || '').trim() ? ` | ${String(label).trim().slice(0, 40)}` : '';

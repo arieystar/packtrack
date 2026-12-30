@@ -750,9 +750,18 @@
             <input id="setMinResi" type="number" min="1" max="30" value="5">
           </div>
           <div class="field" style="margin-bottom:0;">
+            <label>Panjang Maksimal Resi (Karakter)</label>
+            <input id="setMaxResi" type="number" min="10" max="60" value="35">
+          </div>
+          <div class="field" style="margin-bottom:0;">
             <label>Barcode Pemicu Mode Re-Pack</label>
             <input id="setRepackKw" type="text" value="REPACK"
               style="font-family:Consolas,monospace; text-transform:uppercase;">
+          </div>
+          <div class="field" style="margin-bottom:0; grid-column: span 2;">
+            <label>Blacklist Awalan Non-Resi (pisahkan koma, opsional · URL &amp; spasi otomatis ditolak)</label>
+            <input id="setRejectPrefixes" type="text" placeholder="Contoh: SKU-, BRG-, 899"
+              style="font-family:Consolas,monospace;">
           </div>
         </div>
         <div style="margin-top:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1195,8 +1204,8 @@
         showMsg('mvMsg', true, 'Berhasil dipotong dalam ' + (d.elapsedSec ?? '-') + ' detik: ' + d.filename);
         document.getElementById('mvPreviewBox').innerHTML =
           '<div><strong>' + esc(d.filename) + '</strong> (sumber: <code>' + esc(d.record_cam) + '</code>)</div>' +
-          '<video src="/exports/' + encodeURIComponent(d.filename) + '?t=' + Date.now() + '" controls autoplay style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
-          '<div style="margin-top:6px;"><a href="/exports/' + encodeURIComponent(d.filename) + '" download>Unduh MP4 (' + esc(d.filename) + ')</a></div>';
+          '<video src="/exports/' + encodeExportPath(d.filename) + '?t=' + Date.now() + '" controls autoplay style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+          '<div style="margin-top:6px;"><a href="/exports/' + encodeExportPath(d.filename) + '" download>Unduh MP4 (' + esc(d.filename) + ')</a></div>';
       } catch (err) {
         showMsg('mvMsg', false, 'Gagal terhubung ke server: ' + err.message);
       } finally {
@@ -1211,6 +1220,10 @@
       if (el) el.textContent = 'Total durasi klip: ' + (p + o) + ' detik (' + p + 's sebelum + ' + o + 's sesudah scan)';
     }
 
+    function encodeExportPath(rel) {
+      return String(rel || '').replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
+    }
+
     function selectRow(id) {
       const found = scansData.find(x => x.id === id);
       if (!found) return;
@@ -1219,8 +1232,8 @@
       const preDef = activeRow.scan_mode === 'end' ? 90 : 5;
       const postDef = activeRow.scan_mode === 'end' ? 10 : 90;
       const vHtml = activeRow.export_file
-        ? '<video src="/exports/' + encodeURIComponent(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
-        '<div style="margin-top:5px;"><a href="/exports/' + encodeURIComponent(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
+        ? '<video src="/exports/' + encodeExportPath(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+        '<div style="margin-top:5px;"><a href="/exports/' + encodeExportPath(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
         : '<div style="margin-top:8px; color:#6b7280;">Belum di-export.</div>';
 
       document.getElementById('detailBox').innerHTML =
@@ -1382,6 +1395,8 @@
         document.getElementById('setDupCheck').checked = cfgSettings.duplicate_check !== false;
         document.getElementById('setDupDeb').value = cfgSettings.dup_debounce_sec !== undefined ? cfgSettings.dup_debounce_sec : 5;
         document.getElementById('setMinResi').value = cfgSettings.min_resi_length || 5;
+        document.getElementById('setMaxResi').value = cfgSettings.max_resi_length || 35;
+        document.getElementById('setRejectPrefixes').value = cfgSettings.reject_prefixes || '';
         document.getElementById('setRepackKw').value = cfgSettings.repack_keyword || 'REPACK';
         toggleSchedInputs();
         if (d.recording) renderRecordingBanner(d.recording);
@@ -1454,6 +1469,8 @@
         duplicate_check: document.getElementById('setDupCheck').checked,
         dup_debounce_sec: Number(document.getElementById('setDupDeb').value) || 0,
         min_resi_length: Number(document.getElementById('setMinResi').value) || 5,
+        max_resi_length: Number(document.getElementById('setMaxResi').value) || 35,
+        reject_prefixes: (document.getElementById('setRejectPrefixes').value || '').trim(),
         repack_keyword: (document.getElementById('setRepackKw').value || 'REPACK').trim().toUpperCase(),
         export_retention_days: Number(document.getElementById('setExpRetDays').value) || 30,
         admin_pin: (document.getElementById('setAdminPin').value || '').trim()
