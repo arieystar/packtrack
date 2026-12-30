@@ -6,6 +6,13 @@ const { spawn } = require('child_process');
 const { getLocalSubnets, discoverCameras } = require('./camera-discovery');
 
 const { APP_VERSION, BASE_VERSION, BUILD_CODE } = require('./version');
+const {
+  writeFileAtomic,
+  normalizeTimeStr,
+  normalizeDays,
+  evaluateRecordingState,
+  resolveRecordSource
+} = require('./shared-logic');
 const CONFIG_DIR = path.join(__dirname, 'config');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'cameras.json');
 const SETTINGS_PATH = path.join(CONFIG_DIR, 'settings.json');
@@ -63,6 +70,9 @@ function createStore(dataDir) {
     const { DatabaseSync } = require('node:sqlite');
     const db = new DatabaseSync(path.join(dataDir, 'packtrack.db'));
     db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA synchronous = NORMAL;
       CREATE TABLE IF NOT EXISTS scans (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         resi TEXT NOT NULL,
@@ -77,6 +87,7 @@ function createStore(dataDir) {
         export_file TEXT DEFAULT ''
       );
       CREATE INDEX IF NOT EXISTS idx_scans_resi ON scans(resi);
+      CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(scan_time_ms DESC);
     `);
     try {
       const cols = db.prepare('PRAGMA table_info(scans)').all();
@@ -142,6 +153,10 @@ function createStore(dataDir) {
       },
       allScansForCsv() {
         return db.prepare('SELECT * FROM scans ORDER BY scan_time_ms DESC LIMIT 5000').all();
+      },
+      backupTo(destFile) {
+        const safeDest = String(destFile).replace(/'/g, "''");
+        db.exec(`VACUUM INTO '${safeDest}'`);
       }
     };
   } catch (err) {
@@ -151,7 +166,7 @@ function createStore(dataDir) {
     try {
       if (fs.existsSync(jsonPath)) state = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     } catch { }
-    const save = () => fs.writeFileSync(jsonPath, JSON.stringify(state, null, 2), 'utf8');
+    const save = () => writeFileAtomic(jsonPath, JSON.stringify(state, null, 2));
     return {
       engine: 'json-local',
       countScans() { return state.rows.length; },
@@ -224,86 +239,6 @@ function loadSettings() {
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
-}
-
-function parseTimeMin(str, fallbackMin) {
-  const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return fallbackMin;
-  const h = Number(m[1]), mi = Number(m[2]);
-  if (h < 0 || h > 23 || mi < 0 || mi > 59) return fallbackMin;
-  return h * 60 + mi;
-}
-
-function normalizeTimeStr(str, fallback) {
-  const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return fallback;
-  const h = Number(m[1]), mi = Number(m[2]);
-  if (h < 0 || h > 23 || mi < 0 || mi > 59) return fallback;
-  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
-}
-
-function normalizeDays(arr) {
-  if (!Array.isArray(arr)) return [1, 2, 3, 4, 5, 6];
-  const uniq = [...new Set(arr.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))];
-  return uniq;
-}
-
-function evaluateRecordingState(st, nowDate = new Date()) {
-  const mode = ['auto', 'on', 'off'].includes(st.recording_mode) ? st.recording_mode : 'auto';
-  const schedEnabled = Boolean(st.schedule_enabled);
-  const startStr = normalizeTimeStr(st.schedule_start, '08:00');
-  const endStr = normalizeTimeStr(st.schedule_end, '17:30');
-  const days = normalizeDays(st.schedule_days);
-
-  let shouldRecord = true;
-  let state = 'ALWAYS_ON';
-  let reason = 'Rekam 24 Jam (Jadwal nonaktif)';
-
-  if (mode === 'off') {
-    shouldRecord = false;
-    state = 'PAUSED';
-    reason = 'Dihentikan manual (Stop)';
-  } else if (mode === 'on') {
-    shouldRecord = true;
-    state = 'FORCED_ON';
-    reason = 'Dipaksa rekam manual (Override Jadwal)';
-  } else if (schedEnabled) {
-    const startMin = parseTimeMin(startStr, 8 * 60);
-    const endMin = parseTimeMin(endStr, 17 * 60 + 30);
-    const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-    const today = nowDate.getDay();
-
-    let inWindow = false;
-    if (startMin < endMin) {
-      inWindow = days.includes(today) && nowMin >= startMin && nowMin < endMin;
-    } else if (startMin > endMin) {
-      const yesterday = (today + 6) % 7;
-      inWindow = (days.includes(today) && nowMin >= startMin) || (days.includes(yesterday) && nowMin < endMin);
-    } else {
-      inWindow = days.includes(today);
-    }
-
-    if (inWindow) {
-      shouldRecord = true;
-      state = 'SCHEDULE_ACTIVE';
-      reason = `Aktif sesuai jadwal (${startStr}-${endStr})`;
-    } else {
-      shouldRecord = false;
-      state = 'SCHEDULE_STANDBY';
-      reason = `Standby di luar jadwal (${startStr}-${endStr})`;
-    }
-  }
-
-  return {
-    shouldRecord,
-    state,
-    reason,
-    mode,
-    schedule_enabled: schedEnabled,
-    schedule_start: startStr,
-    schedule_end: endStr,
-    schedule_days: days
-  };
 }
 
 function resolveDir(p, fallback) {
@@ -401,42 +336,27 @@ function escapeDrawtext(str) {
     .replace(/%/g, '\\%');
 }
 
-function resolveRecordSource(cam, allCameras) {
-  const byId = new Map(allCameras.map(c => [String(c.id || '').trim(), c]));
-  const visited = new Set();
-  let cur = cam;
-  let hops = 0;
-
-  while (cur && hops < 5) {
-    const curId = String(cur.id || '').trim();
-    const ref = String(cur.record_from || '').trim();
-    if (!ref) {
-      return {
-        sourceId: curId,
-        isShared: hops > 0,
-        ok: cur.enabled !== false && Boolean(String(cur.rtsp || '').trim()),
-        error: cur.enabled === false
-          ? `Kamera induk ${curId} nonaktif`
-          : (!String(cur.rtsp || '').trim() ? `Kamera ${curId} belum punya RTSP` : '')
-      };
-    }
-    if (visited.has(curId) || ref === curId) {
-      return { sourceId: ref, isShared: true, ok: false, error: `Loop record_from pada ${curId}` };
-    }
-    visited.add(curId);
-    const parent = byId.get(ref);
-    if (!parent) {
-      return { sourceId: ref, isShared: true, ok: false, error: `Kamera induk ${ref} tidak ditemukan` };
-    }
-    cur = parent;
-    hops++;
-  }
-  return { sourceId: String(cam.record_from || cam.id), isShared: true, ok: false, error: 'Rantai record_from terlalu dalam' };
-}
+const healthCache = new Map();
+const HEALTH_CACHE_TTL_MS = 5000;
 
 function getCameraHealth(camId, recordRoot) {
+  const now = Date.now();
+  const key = `${recordRoot}|${camId}`;
+  const cached = healthCache.get(key);
+  if (cached && (now - cached.ts) < HEALTH_CACHE_TTL_MS) {
+    if (cached.val.lastFileMs) {
+      const ageSec = Math.round((now - cached.val.lastFileMs) / 1000);
+      return { ...cached.val, status: ageSec < 90 ? 'RECORDING' : 'STALE', ageSec };
+    }
+    return cached.val;
+  }
+
   const dir = path.join(recordRoot, camId);
-  if (!fs.existsSync(dir)) return { status: 'NO_DIR', lastFileMs: null };
+  if (!fs.existsSync(dir)) {
+    const val = { status: 'NO_DIR', lastFileMs: null };
+    healthCache.set(key, { ts: now, val });
+    return val;
+  }
   let newest = 0;
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.mkv')) continue;
@@ -445,9 +365,15 @@ function getCameraHealth(camId, recordRoot) {
       if (m > newest) newest = m;
     } catch { }
   }
-  if (!newest) return { status: 'EMPTY', lastFileMs: null };
-  const ageSec = (Date.now() - newest) / 1000;
-  return { status: ageSec < 90 ? 'RECORDING' : 'STALE', lastFileMs: newest, ageSec: Math.round(ageSec) };
+  if (!newest) {
+    const val = { status: 'EMPTY', lastFileMs: null };
+    healthCache.set(key, { ts: now, val });
+    return val;
+  }
+  const ageSec = (now - newest) / 1000;
+  const val = { status: ageSec < 90 ? 'RECORDING' : 'STALE', lastFileMs: newest, ageSec: Math.round(ageSec) };
+  healthCache.set(key, { ts: now, val });
+  return val;
 }
 
 const app = express();
@@ -567,7 +493,7 @@ app.get('/api/display-state', (req, res) => {
   });
 });
 
-app.get('/exports/:filename', (req, res) => {
+app.get('/exports/:filename', requireAdmin, (req, res) => {
   const safeName = path.basename(req.params.filename);
   const { exportDir } = getRuntimePaths();
   const fullPath = path.join(exportDir, safeName);
@@ -641,39 +567,135 @@ function unmaskRtspUrl(newUrl, oldUrl) {
   return s.replace(':********@', ':' + m[1] + '@');
 }
 
+const ADMIN_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+const loginAttempts = new Map(); // ip -> { count, resetAt }
+
+function parseCookies(req) {
+  const raw = String(req.headers.cookie || '');
+  const out = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function makeSessionToken(expectedPin) {
+  return crypto.createHmac('sha256', ADMIN_SESSION_SECRET).update(String(expectedPin || '')).digest('hex');
+}
+
+function hashAdminPin(pin) {
+  const clean = String(pin || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('scrypt$')) return clean;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(clean, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function setAdminSessionCookie(res, expectedPin) {
+  const token = makeSessionToken(expectedPin);
+  res.setHeader('Set-Cookie', `pt_admin_sess=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/`);
+}
+
+function clearAdminSessionCookie(res) {
+  res.setHeader('Set-Cookie', 'pt_admin_sess=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+}
+
 function getActiveAdminPin() {
   const cfg = loadSettings();
-  return String(cfg.admin_pin || '').trim();
+  const raw = String(cfg.admin_pin || '').trim();
+  if (raw && !raw.startsWith('scrypt$')) {
+    const hashed = hashAdminPin(raw);
+    try {
+      writeFileAtomic(SETTINGS_PATH, JSON.stringify({ ...cfg, admin_pin: hashed }, null, 2));
+      return hashed;
+    } catch { }
+  }
+  return raw;
 }
 
 function pinMatches(expected, provided) {
-  const a = Buffer.from(String(expected || ''), 'utf8');
-  const b = Buffer.from(String(provided || ''), 'utf8');
-  if (a.length !== b.length || a.length === 0) return false;
+  const exp = String(expected || '');
+  const prov = String(provided || '');
+  if (!exp || !prov) return false;
+  if (exp.startsWith('scrypt$')) {
+    const parts = exp.split('$');
+    if (parts.length !== 3) return false;
+    try {
+      const expectedBuf = Buffer.from(parts[2], 'hex');
+      const actualBuf = crypto.scryptSync(prov, parts[1], 32);
+      if (expectedBuf.length !== actualBuf.length) return false;
+      return crypto.timingSafeEqual(expectedBuf, actualBuf);
+    } catch {
+      return false;
+    }
+  }
+  const a = Buffer.from(exp, 'utf8');
+  const b = Buffer.from(prov, 'utf8');
+  if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+function isAdminAuthenticated(req, expected) {
+  if (!expected) return true;
+  const provided = String(req.headers['x-admin-pin'] || '').trim();
+  if (pinMatches(expected, provided)) return true;
+  const cookies = parseCookies(req);
+  const sess = String(cookies.pt_admin_sess || '').trim();
+  const expectedToken = makeSessionToken(expected);
+  const a = Buffer.from(expectedToken, 'utf8');
+  const b = Buffer.from(sess, 'utf8');
+  if (a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b)) return true;
+  return false;
 }
 
 function requireAdmin(req, res, next) {
   const expected = getActiveAdminPin();
-  if (!expected) return next();
-  const provided = String(req.headers['x-admin-pin'] || (req.query && req.query.pin) || '').trim();
-  if (pinMatches(expected, provided)) return next();
+  if (isAdminAuthenticated(req, expected)) return next();
   return res.status(401).json({ ok: false, authRequired: true, error: 'PIN Admin diperlukan atau salah.' });
 }
 
 app.get('/api/auth/status', (req, res) => {
   const expected = getActiveAdminPin();
   if (!expected) return res.json({ ok: true, pinEnabled: false, unlocked: true });
-  const provided = String(req.headers['x-admin-pin'] || '').trim();
-  res.json({ ok: true, pinEnabled: true, unlocked: pinMatches(expected, provided) });
+  const unlocked = isAdminAuthenticated(req, expected);
+  if (unlocked) setAdminSessionCookie(res, expected);
+  res.json({ ok: true, pinEnabled: true, unlocked });
 });
 
 app.post('/api/auth/verify', (req, res) => {
   const expected = getActiveAdminPin();
   if (!expected) return res.json({ ok: true, unlocked: true });
+
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const now = Date.now();
+  const rec = loginAttempts.get(ip);
+  if (rec && rec.resetAt > now && rec.count >= 5) {
+    const waitSec = Math.ceil((rec.resetAt - now) / 1000);
+    return res.status(429).json({ ok: false, error: `Terlalu banyak percobaan gagal. Coba lagi dalam ${waitSec} detik.` });
+  }
+
   const provided = String((req.body && req.body.pin) || '').trim();
-  if (pinMatches(expected, provided)) return res.json({ ok: true, unlocked: true });
+  if (pinMatches(expected, provided)) {
+    loginAttempts.delete(ip);
+    setAdminSessionCookie(res, expected);
+    return res.json({ ok: true, unlocked: true });
+  }
+
+  const nextRec = (rec && rec.resetAt > now)
+    ? { count: rec.count + 1, resetAt: rec.resetAt }
+    : { count: 1, resetAt: now + 5 * 60 * 1000 };
+  loginAttempts.set(ip, nextRec);
   res.status(401).json({ ok: false, error: 'PIN Admin salah.' });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  clearAdminSessionCookie(res);
+  res.json({ ok: true });
 });
 
 app.get('/api/config', requireAdmin, (req, res) => {
@@ -706,7 +728,7 @@ app.post('/api/recording/control', requireAdmin, (req, res) => {
   const cur = loadSettings();
   const next = { ...cur, recording_mode: reqMode };
   try {
-    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+    writeFileAtomic(SETTINGS_PATH, JSON.stringify(next, null, 2));
     const rec = evaluateRecordingState(next, new Date());
     const msg = reqMode === 'off'
       ? 'Rekaman DIHENTIKAN (Stop Manual). Recorder berhenti dalam ±5 detik.'
@@ -718,40 +740,6 @@ app.post('/api/recording/control', requireAdmin, (req, res) => {
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Gagal menyimpan kontrol rekaman: ' + err.message });
   }
-});
-
-app.post('/api/storage/native-pick', requireAdmin, (req, res) => {
-  if (process.platform !== 'win32') {
-    return res.status(400).json({ ok: false, fallback: true, error: 'Dialog native hanya tersedia di Windows.' });
-  }
-  const initial = String((req.body && req.body.initial) || '').trim();
-  const resolvedInit = initial ? resolveDir(initial, __dirname) : __dirname;
-  const startDir = fs.existsSync(resolvedInit) ? resolvedInit.replace(/'/g, "''") : __dirname.replace(/'/g, "''");
-  const psScript = [
-    'Add-Type -AssemblyName System.Windows.Forms',
-    '$owner = New-Object System.Windows.Forms.Form',
-    '$owner.TopMost = $true',
-    '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
-    "$dlg.Description = 'Pilih atau Buat Folder Storage PackTrack'",
-    '$dlg.ShowNewFolderButton = $true',
-    `$dlg.SelectedPath = '${startDir}'`,
-    '$res = $dlg.ShowDialog($owner)',
-    '$owner.Dispose()',
-    "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.SelectedPath) }"
-  ].join('; ');
-
-  const { spawn } = require('child_process');
-  const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', psScript], { windowsHide: true });
-  let out = '';
-  let errOut = '';
-  child.stdout.on('data', d => { out += d.toString('utf8'); });
-  child.stderr.on('data', d => { errOut += d.toString('utf8'); });
-  child.on('close', () => {
-    const picked = out.trim().replace(/\\/g, '/');
-    if (picked) return res.json({ ok: true, path: picked });
-    if (errOut.trim()) return res.status(500).json({ ok: false, fallback: true, error: errOut.trim() });
-    res.json({ ok: true, cancelled: true });
-  });
 });
 
 app.get('/api/storage/browse', requireAdmin, (req, res) => {
@@ -815,9 +803,10 @@ app.post('/api/storage/test', requireAdmin, (req, res) => {
 app.post('/api/config/settings', requireAdmin, (req, res) => {
   const body = req.body || {};
   const cur = loadSettings();
-  const nextPin = body.admin_pin !== undefined
+  const nextPinRaw = body.admin_pin !== undefined
     ? (String(body.admin_pin).trim() === '********' ? String(cur.admin_pin || '') : String(body.admin_pin).trim())
     : String(cur.admin_pin || '');
+  const nextPin = nextPinRaw ? hashAdminPin(nextPinRaw) : '';
   const next = {
     port: Number(body.port) || cur.port || 3000,
     record_root: String(body.record_root || cur.record_root).trim().replace(/\\/g, '/'),
@@ -845,12 +834,14 @@ app.post('/api/config/settings', requireAdmin, (req, res) => {
   try {
     fs.mkdirSync(recAbs, { recursive: true });
     fs.mkdirSync(expAbs, { recursive: true });
-    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+    writeFileAtomic(SETTINGS_PATH, JSON.stringify(next, null, 2));
+    if (next.admin_pin) setAdminSessionCookie(res, next.admin_pin);
+    else clearAdminSessionCookie(res);
     const rec = evaluateRecordingState(next, new Date());
     broadcastEvent({ type: 'recording_change', recording: rec });
     res.json({
       ok: true,
-      settings: next,
+      settings: { ...next, admin_pin: next.admin_pin ? '********' : '' },
       recording: rec,
       portChanged: next.port !== PORT,
       message: 'Tersimpan! Recorder & Cleanup otomatis menerapkan pengaturan baru dalam ±5 detik (' + rec.reason + ').'
@@ -909,7 +900,7 @@ app.post('/api/config/cameras', requireAdmin, (req, res) => {
   }
 
   try {
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(cleaned, null, 2), 'utf8');
+    writeFileAtomic(CONFIG_PATH, JSON.stringify(cleaned, null, 2));
     const physCnt = cleaned.filter(c => c.enabled && !c.record_from).length;
     const shareCnt = cleaned.filter(c => c.enabled && c.record_from).length;
     res.json({
@@ -1012,7 +1003,7 @@ app.post('/api/hid/unpair', requireAdmin, (req, res) => {
   }
   delete cfg.devices[deviceId];
   try {
-    fs.writeFileSync(HID_CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+    writeFileAtomic(HID_CONFIG_PATH, JSON.stringify(cfg, null, 2));
     res.json({ ok: true, message: 'Pairing scanner berhasil diputus.' });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Gagal menyimpan hid_scanners.json: ' + err.message });
@@ -1045,7 +1036,10 @@ app.post('/api/scan', (req, res) => {
 
   if (raw) {
     const cleanRaw = String(raw).trim();
-    cam = cameras.find(c => c.enabled !== false && c.prefix && cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()));
+    const sortedByPrefix = cameras
+      .filter(c => c.enabled !== false && c.prefix)
+      .sort((a, b) => String(b.prefix).length - String(a.prefix).length);
+    cam = sortedByPrefix.find(c => cleanRaw.toUpperCase().startsWith(c.prefix.toUpperCase()));
     if (!cam) {
       broadcastEvent({ type: 'invalid', resi: cleanRaw, cam_id: '-', meja: 'Unknown', zona: '', error: `Prefix tidak dikenali / kamera nonaktif: ${cleanRaw}` });
       return res.status(400).json({ ok: false, invalid: true, error: `Prefix tidak dikenali / kamera nonaktif: ${cleanRaw}` });
@@ -1145,7 +1139,9 @@ app.post('/api/scan', (req, res) => {
         if (existing.export_file) {
           const { exportDir } = getRuntimePaths();
           const oldExp = path.join(exportDir, path.basename(existing.export_file));
-          try { if (fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch { }
+          try { if (fs.existsSync(oldExp)) fs.unlinkSync(oldExp); } catch (uErr) {
+            console.warn('[REPACK] Gagal hapus file export lama:', oldExp, uErr.message);
+          }
         }
         store.repackUpdateScan(existing.id, {
           cam_id: cam.id,
@@ -1246,7 +1242,7 @@ app.post('/api/scan', (req, res) => {
   });
 });
 
-app.get('/api/search', (req, res) => {
+app.get('/api/search', requireAdmin, (req, res) => {
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '').trim();
   const rows = store.searchScans(q, status);
@@ -1299,8 +1295,16 @@ app.post('/api/backup', requireAdmin, (req, res) => {
     const destDir = path.join(DATA_DIR, 'backups', 'manual_' + stamp);
     fs.mkdirSync(destDir, { recursive: true });
     let count = 0;
+    const dbSrc = path.join(DATA_DIR, 'packtrack.db');
+    if (fs.existsSync(dbSrc)) {
+      if (typeof store.backupTo === 'function') {
+        store.backupTo(path.join(destDir, 'packtrack.db'));
+      } else {
+        fs.copyFileSync(dbSrc, path.join(destDir, 'packtrack.db'));
+      }
+      count++;
+    }
     for (const src of [
-      path.join(DATA_DIR, 'packtrack.db'),
       path.join(DATA_DIR, 'packtrack_scans.json'),
       SETTINGS_PATH,
       CONFIG_PATH
@@ -1379,6 +1383,7 @@ app.post('/api/export', requireAdmin, (req, res) => {
   // Fast input seeking (-ss SEBELUM -i untuk 1 file, atau inpoint di concat untuk multi-file)
   const inputArgs = [];
   let listPath = null;
+  let wmPath = null;
   if (overlapping.length === 1) {
     if (seekSec > 0) inputArgs.push('-ss', seekSec.toFixed(3));
     inputArgs.push('-i', overlapping[0].file);
@@ -1407,9 +1412,12 @@ app.post('/api/export', requireAdmin, (req, res) => {
     const fontEsc = fontPath.replace(/\\/g, '/').replace(/:/g, '\\:');
     const recWmTag = recTarget !== row.cam_id ? ` [vid: ${recTarget}]` : '';
     const wmLok = formatLokasi(row.meja, row.zona);
-    const wmText = escapeDrawtext(`RESI: ${row.resi} | ${row.cam_id}${recWmTag} (${wmLok}) | SCAN: ${fmtLocal(row.scan_time_ms)}`);
+    const wmRawText = `RESI: ${row.resi} | ${row.cam_id}${recWmTag} (${wmLok}) | SCAN: ${fmtLocal(row.scan_time_ms)}`;
+    wmPath = path.join(EXPORT_DIR_SAFE(exportDir), `wm_${row.id}_${Date.now()}.txt`);
+    fs.writeFileSync(wmPath, wmRawText, 'utf8');
+    const wmPathEsc = wmPath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
     const fontSize = exportMode === 'wm_720' ? 20 : 24;
-    const drawtext = `drawtext=fontfile='${fontEsc}':text='${wmText}':x=18:y=18:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=8`;
+    const drawtext = `drawtext=fontfile='${fontEsc}':textfile='${wmPathEsc}':x=18:y=18:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=8`;
     const vf = exportMode === 'wm_720' ? `scale=1280:-2,${drawtext}` : drawtext;
     encodeArgs = [
       '-map', '0:v:0',
@@ -1429,20 +1437,36 @@ app.post('/api/export', requireAdmin, (req, res) => {
     outPath
   ];
 
+  const cleanupTempExportFiles = () => {
+    if (listPath) { try { fs.unlinkSync(listPath); } catch { } }
+    if (wmPath) { try { fs.unlinkSync(wmPath); } catch { } }
+  };
+
   const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   let errLog = '';
   let responded = false;
+  const exportTimeout = setTimeout(() => {
+    if (responded) return;
+    responded = true;
+    try { ff.kill('SIGKILL'); } catch { }
+    activeExports.delete(outPath);
+    cleanupTempExportFiles();
+    res.status(504).json({ ok: false, error: 'Export FFmpeg melebihi batas waktu (120 detik) dan dihentikan.' });
+  }, 120000);
+
   ff.stderr.on('data', d => { errLog += d.toString(); });
   ff.on('error', err => {
+    clearTimeout(exportTimeout);
     activeExports.delete(outPath);
-    if (listPath) { try { fs.unlinkSync(listPath); } catch { } }
+    cleanupTempExportFiles();
     if (responded) return;
     responded = true;
     res.status(500).json({ ok: false, error: 'Gagal menjalankan FFmpeg: ' + err.message });
   });
   ff.on('close', code => {
+    clearTimeout(exportTimeout);
     activeExports.delete(outPath);
-    if (listPath) { try { fs.unlinkSync(listPath); } catch { } }
+    cleanupTempExportFiles();
     if (responded) return;
     responded = true;
     if (code !== 0) {

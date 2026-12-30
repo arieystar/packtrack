@@ -212,7 +212,11 @@
     });
 
     setInterval(() => {
-      if (document.activeElement !== mode && document.activeElement !== camMode) inp.focus();
+      const repackChk = document.getElementById('repackChk');
+      const hasSel = window.getSelection && window.getSelection().toString().length > 0;
+      if (!hasSel && document.activeElement !== mode && document.activeElement !== camMode && document.activeElement !== repackChk) {
+        inp.focus();
+      }
     }, 1800);
     loadPrefs();
     refreshStatus();

@@ -835,15 +835,16 @@
       document.getElementById('btnLockAdmin').style.display = '';
       loadStatus(); loadScans(); loadConfig();
     }
-    function lockAdminSession() {
+    async function lockAdminSession() {
       adminPin = '';
       try { sessionStorage.removeItem('pt_admin_pin'); } catch { }
+      try { await origFetch('/api/auth/logout', { method: 'POST' }); } catch { }
       document.getElementById('btnLockAdmin').style.display = 'none';
       openAdminLoginModal();
     }
     function downloadCsvWithPin(e) {
       e.preventDefault();
-      window.location.href = adminPin ? ('/api/export-csv?pin=' + encodeURIComponent(adminPin)) : '/api/export-csv';
+      window.location.href = '/api/export-csv';
     }
     (async () => {
       try {
@@ -860,6 +861,7 @@
     let debounceTimer = null;
     let cfgCameras = [];
     let cfgSettings = {};
+    let cfgDirty = false;
 
     const STATUS_LABEL = {
       packed: 'Packed', komplain: 'Komplain', banding_proses: 'Banding Proses', menang: 'Menang', kalah: 'Kalah'
@@ -875,6 +877,10 @@
       return m || z || '-';
     }
     function switchTab(name) {
+      if (cfgDirty) {
+        if (!confirm('Ada perubahan kamera/pengaturan yang belum disimpan. Pindah tab dan buang perubahan?')) return;
+        cfgDirty = false;
+      }
       ['resi', 'storage', 'cams'].forEach(t => {
         document.getElementById('pane-' + t).classList.toggle('active', t === name);
         document.getElementById('tb-' + t).classList.toggle('active', t === name);
@@ -982,12 +988,15 @@
     }
 
     function renderRows() {
-      document.getElementById('rows').innerHTML = scansData.map(row =>
+      const limitNote = scansData.length >= 200
+        ? '<tr><td colspan="4" style="text-align:center; color:#6b7280; background:#f9fafb; font-size:11.5px;">Menampilkan maksimal 200 resi terbaru. Gunakan kotak pencarian untuk hasil lebih spesifik.</td></tr>'
+        : '';
+      document.getElementById('rows').innerHTML = (scansData.map(row =>
         '<tr class="' + (activeRow && activeRow.id === row.id ? 'sel' : '') + '" onclick="selectRow(' + Number(row.id) + ')">' +
         '<td>' + esc(row.time_text) + '</td><td><strong>' + esc(row.resi) + '</strong>' + (String(row.note || '').includes('[REPACK') ? ' <span class="st" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">RE-PACK</span>' : '') + '</td>' +
         '<td>' + esc(row.cam_id) + (row.record_cam && row.record_cam !== row.cam_id ? '<span class="src-tag">via ' + esc(row.record_cam) + '</span>' : '') + ' (' + esc(formatLokasi(row.meja, row.zona)) + ')</td>' +
         '<td><span class="st st-' + esc(row.status) + '">' + esc(STATUS_LABEL[row.status] || row.status) + '</span></td></tr>'
-      ).join('') || '<tr><td colspan="4"><em>Belum ada data.</em></td></tr>';
+      ).join('') + limitNote) || '<tr><td colspan="4"><em>Belum ada data.</em></td></tr>';
     }
 
     async function loadScans() {
@@ -1202,6 +1211,7 @@
         }).join('') : '<em>Tidak ada drive terdeteksi otomatis. Ketik path manual di bawah.</em>';
 
         renderCamEditTable();
+        cfgDirty = false;
       } catch (e) {
         showMsg('storageMsg', false, 'Gagal memuat konfigurasi dari server.');
       }
@@ -1284,6 +1294,7 @@
 
     function onChangeRecordFrom(idx, val) {
       cfgCameras[idx].record_from = String(val || '').trim();
+      cfgDirty = true;
       renderCamEditTable();
     }
     function renderCamEditTable() {
@@ -1299,16 +1310,16 @@
           (!hasValidParent ? '<option value="' + esc(rf) + '" selected>⚠ Tidak valid: ' + esc(rf) + '</option>' : '');
 
         return '<tr>' +
-          '<td><input type="checkbox" ' + (c.enabled !== false ? 'checked' : '') + ' onchange="cfgCameras[' + i + '].enabled=this.checked"></td>' +
-          '<td><input type="text" value="' + esc(c.id) + '" style="width:76px;" onchange="cfgCameras[' + i + '].id=this.value.trim(); renderCamEditTable();"></td>' +
-          '<td><input type="text" value="' + esc(c.meja) + '" style="width:84px;" onchange="cfgCameras[' + i + '].meja=this.value"></td>' +
-          '<td><input type="text" value="' + esc(c.zona) + '" style="width:120px;" onchange="cfgCameras[' + i + '].zona=this.value"></td>' +
+          '<td><input type="checkbox" ' + (c.enabled !== false ? 'checked' : '') + ' onchange="cfgCameras[' + i + '].enabled=this.checked; cfgDirty=true;"></td>' +
+          '<td><input type="text" value="' + esc(c.id) + '" style="width:76px;" onchange="cfgCameras[' + i + '].id=this.value.trim(); cfgDirty=true; renderCamEditTable();"></td>' +
+          '<td><input type="text" value="' + esc(c.meja) + '" style="width:84px;" onchange="cfgCameras[' + i + '].meja=this.value; cfgDirty=true;"></td>' +
+          '<td><input type="text" value="' + esc(c.zona) + '" style="width:120px;" onchange="cfgCameras[' + i + '].zona=this.value; cfgDirty=true;"></td>' +
           '<td><select style="min-width:155px;" onchange="onChangeRecordFrom(' + i + ', this.value)">' + optsHtml + '</select></td>' +
-          '<td><input type="text" value="' + esc(isShared ? '' : (c.ip || '')) + '" placeholder="' + (isShared ? ('via ' + esc(rf)) : '192.168.1.x') + '" ' + (isShared ? 'disabled ' : '') + 'style="width:108px; font-family:Consolas,monospace;' + (isShared ? ' background:#f3f4f6; color:#6b7280;' : '') + '" onchange="cfgCameras[' + i + '].ip=this.value"></td>' +
-          '<td><input type="text" value="' + esc(c.prefix) + '" style="width:60px; font-family:Consolas,monospace;" onchange="cfgCameras[' + i + '].prefix=this.value"></td>' +
+          '<td><input type="text" value="' + esc(isShared ? '' : (c.ip || '')) + '" placeholder="' + (isShared ? ('via ' + esc(rf)) : '192.168.1.x') + '" ' + (isShared ? 'disabled ' : '') + 'style="width:108px; font-family:Consolas,monospace;' + (isShared ? ' background:#f3f4f6; color:#6b7280;' : '') + '" onchange="cfgCameras[' + i + '].ip=this.value; cfgDirty=true;"></td>' +
+          '<td><input type="text" value="' + esc(c.prefix) + '" style="width:60px; font-family:Consolas,monospace;" onchange="cfgCameras[' + i + '].prefix=this.value; cfgDirty=true;"></td>' +
           '<td>' + (isShared
             ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman dari <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
-            : '<input type="text" value="' + esc(c.rtsp || '') + '" style="width:100%; min-width:250px; font-family:Consolas,monospace; font-size:11px;" onchange="cfgCameras[' + i + '].rtsp=this.value">') +
+            : '<input type="text" value="' + esc(c.rtsp || '') + '" style="width:100%; min-width:250px; font-family:Consolas,monospace; font-size:11px;" onchange="cfgCameras[' + i + '].rtsp=this.value; cfgDirty=true;">') +
           '</td>' +
           '<td><button class="del" onclick="removeCamRow(' + i + ')">X</button></td></tr>';
       }).join('');
@@ -1325,11 +1336,13 @@
         rtsp: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + n) + ':554/Streaming/Channels/101'),
         rtsp_sub: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + n) + ':554/Streaming/Channels/102')
       });
+      cfgDirty = true;
       renderCamEditTable();
     }
     function removeCamRow(i) {
       if (cfgCameras.length <= 1) return alert('Minimal harus ada 1 kamera.');
       cfgCameras.splice(i, 1);
+      cfgDirty = true;
       renderCamEditTable();
     }
     async function saveCamerasConfig() {
@@ -1339,7 +1352,10 @@
       });
       const d = await r.json();
       showMsg('camMsg', d.ok, d.ok ? d.message : d.error);
-      if (d.ok) setTimeout(loadStatus, 2500);
+      if (d.ok) {
+        cfgDirty = false;
+        setTimeout(loadStatus, 2500);
+      }
     }
 
     loadStatus(); loadScans();

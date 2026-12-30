@@ -647,15 +647,24 @@
       };
     }
 
-    // Refresh countdown timer & flash state every 1s
+    // Refresh countdown timer & flash state every 1s without full DOM rebuild
     setInterval(() => {
       const now = Date.now();
       let needRender = false;
       for (const k of Object.keys(cardRuntime)) {
         const rt = cardRuntime[k];
         if (rt.armedUntil && rt.armedUntil > 0) {
-          if (rt.armedUntil <= now) rt.armedUntil = 0;
-          needRender = true;
+          if (rt.armedUntil <= now) {
+            rt.armedUntil = 0;
+            needRender = true;
+          } else {
+            const card = document.getElementById('card-' + k);
+            const strip = card ? card.querySelector('.cam-status-strip.repack') : null;
+            if (strip) {
+              const sec = Math.ceil((rt.armedUntil - now) / 1000);
+              strip.textContent = 'MODE RE-PACK AKTIF (' + sec + ' dtk) — Scan resi ulang sekarang';
+            }
+          }
         }
         if (rt.flashUntil && rt.flashUntil <= now) {
           rt.flashUntil = 0;

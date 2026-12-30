@@ -195,9 +195,14 @@ if (Test-Path $TempExt) { Remove-Item $TempExt -Recurse -Force }
 Show-Bar 10 "Mengunduh paket dari GitHub ($RepoName)..."
 Get-FileWithProgress -Url $ZipUrl -OutFile $TempZip -Label 'packtrack-main.zip'
 
-Show-Bar 35 'Mengekstrak arsip paket...'
+Show-Bar 35 'Mengekstrak & memverifikasi arsip paket...'
+$zipHash = (Get-FileHash -Path $TempZip -Algorithm SHA256).Hash
+Write-Host "  [i] SHA256 paket: $zipHash" -ForegroundColor DarkGray
 Expand-Archive -Path $TempZip -DestinationPath $TempExt -Force
 $SrcRoot = (Get-ChildItem -Path $TempExt -Directory | Select-Object -First 1).FullName
+if (-not $SrcRoot -or -not (Test-Path (Join-Path $SrcRoot 'server.js')) -or -not (Test-Path (Join-Path $SrcRoot 'package.json'))) {
+  throw 'Arsip ZIP tidak valid atau korup (server.js / package.json tidak ditemukan).'
+}
 
 if (-not (Test-Path $InstallDir)) {
   New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
@@ -211,7 +216,7 @@ if ($IsInstalled) {
     pm2 stop packtrack-server packtrack-recorder packtrack-cleanup packtrack-hid packtrack-serial *> $null
     $ErrorActionPreference = $prevEap
   }
-  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'version.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
+  $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'shared-logic.js', 'version.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
   foreach ($f in $CodeFiles) {
     $src = Join-Path $SrcRoot $f
     if (Test-Path $src) {
@@ -219,13 +224,25 @@ if ($IsInstalled) {
       Copy-Item $src (Join-Path $InstallDir $f) -Force
     }
   }
-  foreach ($dir in @('public', 'mediamtx')) {
-    $srcDir = Join-Path $SrcRoot $dir
-    $dstDir = Join-Path $InstallDir $dir
-    if (Test-Path $srcDir) {
-      if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
-      Write-Host "    -> $dir\" -ForegroundColor Gray
-      Copy-Item "$srcDir\*" $dstDir -Recurse -Force
+  $pubSrc = Join-Path $SrcRoot 'public'
+  $pubDst = Join-Path $InstallDir 'public'
+  if (Test-Path $pubSrc) {
+    if (-not (Test-Path $pubDst)) { New-Item -ItemType Directory -Path $pubDst -Force | Out-Null }
+    Write-Host "    -> public\" -ForegroundColor Gray
+    Copy-Item "$pubSrc\*" $pubDst -Recurse -Force
+  }
+  $mtxSrc = Join-Path $SrcRoot 'mediamtx'
+  $mtxDst = Join-Path $InstallDir 'mediamtx'
+  if (Test-Path $mtxSrc) {
+    if (-not (Test-Path $mtxDst)) { New-Item -ItemType Directory -Path $mtxDst -Force | Out-Null }
+    Get-ChildItem -Path $mtxSrc -Force | ForEach-Object {
+      $target = Join-Path $mtxDst $_.Name
+      if ($_.Name -ieq 'mediamtx.yml' -and (Test-Path $target)) {
+        Write-Host "    -> mediamtx\mediamtx.yml (dilewati, config lokal dipertahankan)" -ForegroundColor DarkGray
+      } else {
+        Write-Host "    -> mediamtx\$($_.Name)" -ForegroundColor Gray
+        Copy-Item $_.FullName $target -Recurse -Force
+      }
     }
   }
 }
@@ -282,6 +299,10 @@ if ($IsInstalled) {
       } else {
         pm2 start hid-bridge.js --name packtrack-hid *> $null
         pm2 save *> $null
+      }
+      pm2 describe packtrack-serial *> $null
+      if ($LASTEXITCODE -eq 0) {
+        pm2 restart packtrack-serial *> $null
       }
       pm2 status
     }

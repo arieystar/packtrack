@@ -226,7 +226,10 @@ function parseOnvifProbeResponse(xml, remoteIp) {
   let name = '';
   let hardware = '';
   for (const sc of scopesRaw) {
-    const decoded = decodeURIComponent(sc.replace(/\+/g, ' '));
+    let decoded = sc;
+    try {
+      decoded = decodeURIComponent(sc.replace(/\+/g, ' '));
+    } catch { }
     const nm = decoded.match(/onvif:\/\/www\.onvif\.org\/name\/(.+)/i);
     if (nm) name = nm[1];
     const hw = decoded.match(/onvif:\/\/www\.onvif\.org\/hardware\/(.+)/i);
@@ -387,10 +390,24 @@ function buildDigestHeader({ username, password, method, uri, wwwAuth }) {
   if (!realmMatch || !nonceMatch) return null;
   const realm = realmMatch[1];
   const nonce = nonceMatch[1];
+  const qopMatch = wwwAuth.match(/qop="([^"]+)"/i);
+  const opaqueMatch = wwwAuth.match(/opaque="([^"]+)"/i);
   const ha1 = md5(`${username}:${realm}:${password}`);
   const ha2 = md5(`${method}:${uri}`);
+
+  if (qopMatch && qopMatch[1].split(',').map(s => s.trim().toLowerCase()).includes('auth')) {
+    const nc = '00000001';
+    const cnonce = crypto.randomBytes(8).toString('hex');
+    const response = md5(`${ha1}:${nonce}:${nc}:${cnonce}:auth:${ha2}`);
+    let hdr = `Digest username="${username}", realm="${realm}", nonce="${nonce}", uri="${uri}", qop=auth, nc=${nc}, cnonce="${cnonce}", response="${response}"`;
+    if (opaqueMatch) hdr += `, opaque="${opaqueMatch[1]}"`;
+    return hdr;
+  }
+
   const response = md5(`${ha1}:${nonce}:${ha2}`);
-  return `Digest username="${username}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"`;
+  let hdr = `Digest username="${username}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"`;
+  if (opaqueMatch) hdr += `, opaque="${opaqueMatch[1]}"`;
+  return hdr;
 }
 
 async function testRtspDescribe(ip, port, rtspUrl, username, password, timeoutMs = 1500) {

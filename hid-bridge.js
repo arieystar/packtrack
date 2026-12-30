@@ -3,6 +3,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
+const { writeFileAtomic } = require('./shared-logic');
 const CONFIG_PATH = path.join(__dirname, 'config', 'hid_scanners.json');
 const CAMERAS_PATH = path.join(__dirname, 'config', 'cameras.json');
 
@@ -22,16 +23,25 @@ function ensureConfig() {
   }
 }
 
-function loadConfig() {
+let cachedCfg = null;
+let cachedCfgTs = 0;
+let cachedCams = null;
+let cachedCamsTs = 0;
+
+function loadConfig(force = false) {
+  const now = Date.now();
+  if (!force && cachedCfg && (now - cachedCfgTs) < 3000) return cachedCfg;
   ensureConfig();
   try {
     const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-    return {
+    cachedCfg = {
       server_url: String(raw.server_url || 'http://127.0.0.1:3000').replace(/\/+$/, ''),
       scan_mode: raw.scan_mode === 'end' ? 'end' : 'start',
       debounce_ms: Math.max(0, Number(raw.debounce_ms) || 1500),
       devices: raw.devices && typeof raw.devices === 'object' ? raw.devices : {}
     };
+    cachedCfgTs = now;
+    return cachedCfg;
   } catch (err) {
     console.error('[HIDBridge v10] Gagal baca config/hid_scanners.json:', err.message);
     return { ...DEFAULT_CONFIG, devices: {} };
@@ -40,12 +50,18 @@ function loadConfig() {
 
 function saveConfig(cfg) {
   ensureConfig();
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+  writeFileAtomic(CONFIG_PATH, JSON.stringify(cfg, null, 2));
+  cachedCfg = cfg;
+  cachedCfgTs = Date.now();
 }
 
-function loadCameras() {
+function loadCameras(force = false) {
+  const now = Date.now();
+  if (!force && cachedCams && (now - cachedCamsTs) < 3000) return cachedCams;
   try {
-    return JSON.parse(fs.readFileSync(CAMERAS_PATH, 'utf8'));
+    cachedCams = JSON.parse(fs.readFileSync(CAMERAS_PATH, 'utf8'));
+    cachedCamsTs = now;
+    return cachedCams;
   } catch {
     return [];
   }
@@ -289,7 +305,7 @@ function runHidBridge() {
       console.warn(`[HID-PAIR DITOLAK] Pos "${cam.id}" sedang berstatus NONAKTIF di config/cameras.json`);
       return;
     }
-    currentCfg = loadConfig();
+    currentCfg = loadConfig(true);
     const nowIso = new Date().toISOString();
     currentCfg.devices[deviceId] = {
       cam_id: cam.id,
@@ -322,7 +338,7 @@ function runHidBridge() {
     }
 
     // 2. Cek apakah device sudah di-pair (keyboard admin biasa tidak pernah di-pair, jadi otomatis diabaikan)
-    currentCfg = loadConfig();
+    currentCfg = loadConfig(true);
     const binding = currentCfg.devices[deviceId];
     if (!binding || !binding.cam_id) {
       return;
@@ -352,7 +368,7 @@ function runHidBridge() {
     if ((now - lastSaved) >= 60000) {
       lastSeenSavedMap.set(deviceId, now);
       try {
-        const freshCfg = loadConfig();
+        const freshCfg = loadConfig(true);
         if (freshCfg.devices && freshCfg.devices[deviceId]) {
           freshCfg.devices[deviceId].last_seen = new Date(now).toISOString();
           saveConfig(freshCfg);
@@ -392,7 +408,7 @@ function runHidBridge() {
 
   function startWorker() {
     if (shuttingDown) return;
-    currentCfg = loadConfig();
+    currentCfg = loadConfig(true);
     const pairedCount = Object.keys(currentCfg.devices || {}).length;
     console.log(`[HIDBridge v10] Listener Windows Raw Input aktif (${pairedCount} scanner ter-pair) -> ${currentCfg.server_url}`);
 

@@ -124,6 +124,9 @@ call pm2 start recorder.js --name packtrack-recorder
 call pm2 start server.js --name packtrack-server
 call pm2 start cleanup.js --name packtrack-cleanup
 call pm2 start hid-bridge.js --name packtrack-hid
+call pm2 install pm2-logrotate >nul 2>nul
+call pm2 set pm2-logrotate:max_size 20M >nul 2>nul
+call pm2 set pm2-logrotate:retain 7 >nul 2>nul
 call pm2-startup install >nul 2>nul
 call pm2 save --force
 
@@ -305,8 +308,8 @@ echo PERINGATAN: Semua video di "%REC_DIR%" dan "%EXP_DIR%" akan dihapus!
 set /p YAKIN3=Ketik HAPUS lalu ENTER untuk konfirmasi: 
 if /i not "%YAKIN3%"=="HAPUS" goto UNINSTALL_MENU
 call :bar 30 "Menghapus rekaman video & folder export..."
-if exist "%REC_DIR%" ( echo   - Menghapus "%REC_DIR%"... & rmdir /s /q "%REC_DIR%" )
-if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR%" )
+call :SAFE_RMDIR "%REC_DIR%"
+call :SAFE_RMDIR "%EXP_DIR%"
 if exist records ( echo   - Menghapus records\... & rmdir /s /q records )
 if exist exports ( echo   - Menghapus exports\... & rmdir /s /q exports )
 call :bar 100 "Semua video rekaman & export telah dihapus!"
@@ -327,8 +330,8 @@ if /i "%DEL_PM2%"=="Y" (
   call npm uninstall -g pm2 pm2-windows-startup
 )
 call :bar 75 "Menghapus video, node_modules, database & config..."
-if exist "%REC_DIR%" ( echo   - Menghapus "%REC_DIR%"... & rmdir /s /q "%REC_DIR%" )
-if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR%" )
+call :SAFE_RMDIR "%REC_DIR%"
+call :SAFE_RMDIR "%EXP_DIR%"
 for %%D in (node_modules data logs records exports cctv_records) do (
   if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
 )
@@ -355,12 +358,12 @@ if /i "%DEL_PM2_5%"=="Y" (
   call npm uninstall -g pm2 pm2-windows-startup
 )
 call :bar 75 "Menghapus seluruh file/folder PackTrack..."
-if exist "%REC_DIR%" ( echo   - Menghapus "%REC_DIR%"... & rmdir /s /q "%REC_DIR%" )
-if exist "%EXP_DIR%" ( echo   - Menghapus "%EXP_DIR%"... & rmdir /s /q "%EXP_DIR%" )
+call :SAFE_RMDIR "%REC_DIR%"
+call :SAFE_RMDIR "%EXP_DIR%"
 for %%D in (node_modules data logs records exports cctv_records config public mediamtx .git) do (
   if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
 )
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
   if exist "%%F" ( echo   - Menghapus %%F... & del /f /q "%%F" )
 )
 call :bar 100 "Uninstall total selesai!"
@@ -432,4 +435,15 @@ exit /b 0
 
 :refresh_path
 for /f "tokens=*" %%P in ('powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%P"
+exit /b 0
+
+:SAFE_RMDIR
+set "TGT=%~1"
+if "%TGT%"=="" exit /b 0
+powershell -NoProfile -Command "$t = ($env:TGT + '').Trim().TrimEnd('\'); if (-not $t -or $t -match '^[A-Za-z]:$' -or $t -match '^[A-Za-z]:\\(Windows|Program Files|Program Files \(x86\)|Users)$') { Write-Host ('  [AMAN] Dilewati (path sistem/root drive): ' + $t) -ForegroundColor Yellow; exit 2 }"
+if errorlevel 2 exit /b 0
+if exist "%TGT%" (
+  echo   - Menghapus "%TGT%"...
+  rmdir /s /q "%TGT%"
+)
 exit /b 0

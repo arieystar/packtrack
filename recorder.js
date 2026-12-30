@@ -3,6 +3,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
+const { evaluateRecordingState, resolveRecordSource } = require('./shared-logic');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const DEFAULT_RECORD_ROOT = './records';
@@ -34,86 +35,14 @@ function resolveDir(p, fallback) {
   return path.isAbsolute(raw) ? raw : path.resolve(__dirname, raw);
 }
 
-function parseTimeMin(str, fallbackMin) {
-  const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return fallbackMin;
-  const h = Number(m[1]), mi = Number(m[2]);
-  if (h < 0 || h > 23 || mi < 0 || mi > 59) return fallbackMin;
-  return h * 60 + mi;
-}
-
-function evaluateRecordingState(st, nowDate = new Date()) {
-  const mode = ['auto', 'on', 'off'].includes(st.recording_mode) ? st.recording_mode : 'auto';
-  const schedEnabled = Boolean(st.schedule_enabled);
-  const startStr = typeof st.schedule_start === 'string' && /^\d{1,2}:\d{2}$/.test(st.schedule_start) ? st.schedule_start : '08:00';
-  const endStr = typeof st.schedule_end === 'string' && /^\d{1,2}:\d{2}$/.test(st.schedule_end) ? st.schedule_end : '17:30';
-  const days = Array.isArray(st.schedule_days)
-    ? st.schedule_days.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6)
-    : [1, 2, 3, 4, 5, 6];
-
-  if (mode === 'off') {
-    return { shouldRecord: false, state: 'PAUSED', reason: 'Dihentikan manual (Stop)' };
+function getFreeSpaceMb(dirPath) {
+  try {
+    const target = fs.existsSync(dirPath) ? dirPath : path.parse(dirPath).root;
+    const st = fs.statfsSync(target);
+    return (st.bavail * st.bsize) / (1024 * 1024);
+  } catch {
+    return null;
   }
-  if (mode === 'on') {
-    return { shouldRecord: true, state: 'FORCED_ON', reason: 'Dipaksa rekam manual (Override Jadwal)' };
-  }
-  if (!schedEnabled) {
-    return { shouldRecord: true, state: 'ALWAYS_ON', reason: 'Rekam 24 Jam (Jadwal nonaktif)' };
-  }
-
-  const startMin = parseTimeMin(startStr, 8 * 60);
-  const endMin = parseTimeMin(endStr, 17 * 60 + 30);
-  const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-  const today = nowDate.getDay();
-
-  let inWindow = false;
-  if (startMin < endMin) {
-    inWindow = days.includes(today) && nowMin >= startMin && nowMin < endMin;
-  } else if (startMin > endMin) {
-    const yesterday = (today + 6) % 7;
-    inWindow = (days.includes(today) && nowMin >= startMin) || (days.includes(yesterday) && nowMin < endMin);
-  } else {
-    inWindow = days.includes(today);
-  }
-
-  if (inWindow) {
-    return { shouldRecord: true, state: 'SCHEDULE_ACTIVE', reason: `Aktif sesuai jadwal (${startStr}-${endStr})` };
-  }
-  return { shouldRecord: false, state: 'SCHEDULE_STANDBY', reason: `Standby di luar jadwal (${startStr}-${endStr})` };
-}
-
-function resolveRecordSource(cam, allCameras) {
-  const byId = new Map(allCameras.map(c => [String(c.id || '').trim(), c]));
-  const visited = new Set();
-  let cur = cam;
-  let hops = 0;
-
-  while (cur && hops < 5) {
-    const curId = String(cur.id || '').trim();
-    const ref = String(cur.record_from || '').trim();
-    if (!ref) {
-      return {
-        sourceId: curId,
-        sourceCam: cur,
-        isShared: hops > 0,
-        ok: cur.enabled !== false && Boolean(String(cur.rtsp || '').trim()),
-        error: cur.enabled === false
-          ? `Kamera induk ${curId} sedang nonaktif`
-          : (!String(cur.rtsp || '').trim() ? `Kamera ${curId} belum memiliki URL RTSP` : '')
-      };
-    }
-    if (visited.has(curId) || ref === curId) {
-      return { sourceId: ref, sourceCam: null, isShared: true, ok: false, error: `Loop record_from terdeteksi pada ${curId}` };
-    }
-    visited.add(curId);
-    const parent = byId.get(ref);
-    if (!parent) {
-      return { sourceId: ref, sourceCam: null, isShared: true, ok: false, error: `Kamera induk ${ref} tidak ditemukan` };
-    }
-    cur = parent;
-    hops++;
-  }
-  return { sourceId: String(cam.record_from || cam.id), sourceCam: null, isShared: true, ok: false, error: 'Rantai record_from terlalu dalam' };
 }
 
 function loadConfigState() {
@@ -193,6 +122,12 @@ function stopProcessGracefully(proc) {
 
 function startCamera(cam, recordRoot, segSec, mySig) {
   if (shuttingDown || reloading || mySig !== activeSig) return;
+  const freeMb = getFreeSpaceMb(recordRoot);
+  if (freeMb !== null && freeMb < 200) {
+    console.warn(`[${cam.id}] PERINGATAN: Ruang disk tersisa ${freeMb.toFixed(0)} MB (< 200 MB). Menunda rekaman 30 detik menunggu cleanup...`);
+    setTimeout(() => startCamera(cam, recordRoot, segSec, mySig), 30000);
+    return;
+  }
   const camDir = path.join(recordRoot, cam.id);
   try {
     fs.mkdirSync(camDir, { recursive: true });

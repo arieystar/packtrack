@@ -20,7 +20,7 @@ mkdir "%REL_DIR%\app\public"
 mkdir "%REL_DIR%\app\mediamtx"
 
 echo [2/5] Menyalin file aplikasi terbaru ke app\...
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js version.js package.json package-lock.json) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js version.js package.json package-lock.json) do (
   if exist "%%F" copy /y "%%F" "%REL_DIR%\app\" >nul
 )
 if exist "public" xcopy /e /i /y "public\*" "%REL_DIR%\app\public\" >nul
@@ -28,7 +28,7 @@ if exist "mediamtx" xcopy /e /i /y "mediamtx\*" "%REL_DIR%\app\mediamtx\" >nul
 
 echo [3/5] Membuat template config bersih (tanpa password asli)...
 powershell -NoProfile -Command "$s = @{ port=3000; record_root='./records'; export_dir='./exports'; segment_minutes=15; max_usage_pct=85; target_usage_pct=80; watermark_font='C:/Windows/Fonts/arial.ttf'; recording_mode='auto'; schedule_enabled=$false; schedule_start='08:00'; schedule_end='17:30'; schedule_days=@(1,2,3,4,5,6); duplicate_check=$true; dup_debounce_sec=5; min_resi_length=5; repack_keyword='REPACK'; export_retention_days=30; admin_pin='' } | ConvertTo-Json -Depth 5; [System.IO.File]::WriteAllText('%REL_DIR%\app\config\settings.json', $s, [System.Text.UTF8Encoding]::new($false))"
-powershell -NoProfile -Command "$c = @(@{ id='CAM-01'; meja='Meja 1'; zona='Zona A (Kiri)'; osd='CAM-01 MEJA 1A'; brand='hikvision'; ip='192.168.1.101'; port_poe=1; prefix='C01|'; record_from=''; enabled=$true; rtsp='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/101'; rtsp_sub='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/102' }); [System.IO.File]::WriteAllText('%REL_DIR%\app\config\cameras.json', ($c | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))"
+powershell -NoProfile -Command "$c = @(@{ id='CAM-01'; meja='Meja 1'; zona='Zona A (Kiri)'; osd='CAM-01 MEJA 1A'; brand='hikvision'; ip='192.168.1.101'; port_poe=1; prefix='C01|'; record_from=''; enabled=$false; rtsp='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/101'; rtsp_sub='rtsp://admin:PackTrack2026@192.168.1.101:554/Streaming/Channels/102' }); [System.IO.File]::WriteAllText('%REL_DIR%\app\config\cameras.json', ($c | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))"
 powershell -NoProfile -Command "$sc = @{ server_url='http://127.0.0.1:3000'; scan_mode='start'; debounce_ms=1500; scanners=@(@{ port='COM3'; cam_id='CAM-01'; baud=9600; label='Meja 1 - Zona A'; enabled=$false }) } | ConvertTo-Json -Depth 5; [System.IO.File]::WriteAllText('%REL_DIR%\app\config\serial_scanners.json', $sc, [System.Text.UTF8Encoding]::new($false))"
 powershell -NoProfile -Command "$hc = @{ server_url='http://127.0.0.1:3000'; scan_mode='start'; debounce_ms=1500; devices=@{} } | ConvertTo-Json -Depth 5; [System.IO.File]::WriteAllText('%REL_DIR%\app\config\hid_scanners.json', $hc, [System.Text.UTF8Encoding]::new($false))"
 powershell -NoProfile -Command "$b = ''; try { $b = (git rev-parse --short HEAD 2>$null).Trim() } catch {}; if (-not $b) { $b = Get-Date -Format 'yyyyMMdd-HHmm' }; $pj = Get-Content 'package.json' -Raw | ConvertFrom-Json; $v = @{ version=('v' + $pj.version); build=$b; updatedAt=(Get-Date -Format 'o') } | ConvertTo-Json; [System.IO.File]::WriteAllText('%REL_DIR%\app\version.json', $v, [System.Text.UTF8Encoding]::new($false))"
@@ -49,6 +49,7 @@ if errorlevel 1 (
   exit /b 1
 )
 if exist "%REL_DIR%" rmdir /s /q "%REL_DIR%"
+powershell -NoProfile -Command "$h = (Get-FileHash -Path '%REL_ZIP%' -Algorithm SHA256).Hash; [System.IO.File]::WriteAllText('%REL_ZIP%.sha256', ($h + '  PackTrack-v10-Release.zip'), [System.Text.UTF8Encoding]::new($false)); Write-Host ('  SHA256: ' + $h) -ForegroundColor Cyan"
 
 echo.
 echo ============================================================

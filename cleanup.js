@@ -60,7 +60,9 @@ function cleanupOldExports(exportDir, retentionMs) {
       } else if (/^concat_.*\.txt$/.test(name) && (now - st.mtimeMs > SAFE_AGE_MS)) {
         fs.unlinkSync(fp);
       }
-    } catch {}
+    } catch (e) {
+      console.warn('[Cleanup v10] Gagal proses export lama:', fp, e.message);
+    }
   }
   if (removed > 0) console.log(`[Cleanup v10] Hapus ${removed} klip MP4 export lama di ${exportDir}`);
 }
@@ -73,14 +75,35 @@ function runDailyBackup() {
     const todayDir = path.join(BACKUP_DIR, dayKey);
     if (fs.existsSync(todayDir)) return;
     fs.mkdirSync(todayDir, { recursive: true });
+    const dbSrc = path.join(DATA_DIR, 'packtrack.db');
+    if (fs.existsSync(dbSrc)) {
+      const dbDst = path.join(todayDir, 'packtrack.db');
+      let backedUp = false;
+      try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(dbSrc);
+        db.exec('PRAGMA busy_timeout = 5000;');
+        db.exec(`VACUUM INTO '${dbDst.replace(/'/g, "''")}'`);
+        db.close();
+        backedUp = true;
+      } catch (sqlErr) {
+        console.warn('[Cleanup v10] VACUUM INTO gagal, fallback copyFileSync:', sqlErr.message);
+      }
+      if (!backedUp) {
+        try { fs.copyFileSync(dbSrc, dbDst); } catch (e) {
+          console.error('[Cleanup v10] Gagal backup packtrack.db:', e.message);
+        }
+      }
+    }
     for (const src of [
-      path.join(DATA_DIR, 'packtrack.db'),
       path.join(DATA_DIR, 'packtrack_scans.json'),
       SETTINGS_PATH,
       CONFIG_PATH
     ]) {
       if (fs.existsSync(src)) {
-        try { fs.copyFileSync(src, path.join(todayDir, path.basename(src))); } catch {}
+        try { fs.copyFileSync(src, path.join(todayDir, path.basename(src))); } catch (e) {
+          console.error('[Cleanup v10] Gagal backup file:', src, e.message);
+        }
       }
     }
     // Keep only the 7 most recent daily backups
