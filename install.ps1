@@ -1,4 +1,8 @@
-param([switch]$UiWindow)
+param(
+  [switch]$UiWindow,
+  [switch]$AutoUpdate,
+  [string]$TargetDir = ''
+)
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -90,7 +94,12 @@ if (-not $UiWindow) {
     if ($ok) { break }
   }
   if (-not $ok) { throw "Gagal mengunduh installer dari GitHub (cek DNS/internet)." }
-  Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$Runner`" -UiWindow"
+  $isAutoUpd = $AutoUpdate -or ($env:PACKTRACK_ACTION -eq 'update')
+  $tgtArg = if ($TargetDir) { $TargetDir } elseif ($env:PACKTRACK_DIR) { $env:PACKTRACK_DIR } else { '' }
+  $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$Runner`" -UiWindow"
+  if ($isAutoUpd) { $argList += " -AutoUpdate" }
+  if ($tgtArg) { $argList += " -TargetDir `"$tgtArg`"" }
+  Start-Process powershell.exe -Verb RunAs -ArgumentList $argList
   return
 }
 
@@ -104,9 +113,15 @@ Write-Host '============================================================' -Foreg
 Write-Host ''
 
 # Pilih folder instalasi (default C:\packtrack, bisa diubah)
-$DefaultDir = if ($env:PACKTRACK_DIR) { $env:PACKTRACK_DIR } else { 'C:\packtrack' }
-$InputDir = Read-Host "Folder instalasi [Tekan ENTER untuk $DefaultDir]"
-$InstallDir = if ([string]::IsNullOrWhiteSpace($InputDir)) { $DefaultDir } else { $InputDir.Trim().Trim('"', "'").TrimEnd('\') }
+$isAutoUpd = $AutoUpdate -or ($env:PACKTRACK_ACTION -eq 'update')
+$DefaultDir = if ($TargetDir) { $TargetDir } elseif ($env:PACKTRACK_DIR) { $env:PACKTRACK_DIR } else { 'C:\packtrack' }
+if ($isAutoUpd) {
+  $InstallDir = $DefaultDir.Trim().Trim('"', "'").TrimEnd('\')
+  Write-Host "  Mode Update Langsung: $InstallDir" -ForegroundColor Cyan
+} else {
+  $InputDir = Read-Host "Folder instalasi [Tekan ENTER untuk $DefaultDir]"
+  $InstallDir = if ([string]::IsNullOrWhiteSpace($InputDir)) { $DefaultDir } else { $InputDir.Trim().Trim('"', "'").TrimEnd('\') }
+}
 
 $DriveRoot = [System.IO.Path]::GetPathRoot($InstallDir)
 if (-not $DriveRoot -or -not (Test-Path $DriveRoot)) {
@@ -129,30 +144,40 @@ if (-not $IsInstalled -and (Test-Path $InstallDir)) {
 
 Write-Host ''
 if ($IsInstalled) {
+  $curVerTxt = ''
+  $vjPath = Join-Path $InstallDir 'version.json'
+  if (Test-Path $vjPath) {
+    try {
+      $vj = Get-Content $vjPath -Raw | ConvertFrom-Json
+      if ($vj.version) { $curVerTxt = " | $($vj.version)" + $(if ($vj.build) { " ($($vj.build))" } else { '' }) }
+    } catch {}
+  }
   Write-Host -NoNewline '  Status: '
   Write-Host ' SUDAH TERINSTALL ' -BackgroundColor DarkGreen -ForegroundColor White -NoNewline
-  Write-Host "  ($InstallDir)" -ForegroundColor Gray
+  Write-Host "  ($InstallDir$curVerTxt)" -ForegroundColor Gray
   Write-Host ''
-  Write-Host '  [1] Buka Menu PackTrack (Restart / Status / USB-COM / Uninstall)'
-  Write-Host '  [2] Update Aplikasi ke versi terbaru dari GitHub (Config & Video aman)'
-  Write-Host '  [0] Keluar'
-  Write-Host ''
-  $act = Read-Host 'Pilih [1/2/0] (Tekan ENTER untuk 1)'
-  if ([string]::IsNullOrWhiteSpace($act) -or $act -eq '1') {
-    $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
-    if (Test-Path $BatPath) {
-      & cmd.exe /c "`"$BatPath`""
+  if (-not $isAutoUpd) {
+    Write-Host '  [1] Buka Menu PackTrack (Restart / Status / USB-COM / Uninstall)'
+    Write-Host '  [2] Update Aplikasi ke versi terbaru dari GitHub (Config & Video aman)'
+    Write-Host '  [0] Keluar'
+    Write-Host ''
+    $act = Read-Host 'Pilih [1/2/0] (Tekan ENTER untuk 1)'
+    if ([string]::IsNullOrWhiteSpace($act) -or $act -eq '1') {
+      $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
+      if (Test-Path $BatPath) {
+        & cmd.exe /c "`"$BatPath`""
+        return
+      }
+      Write-Host '[!] PACKTRACK.bat tidak ditemukan, lanjut ke mode update...' -ForegroundColor Yellow
+    }
+    elseif ($act -eq '0') {
       return
     }
-    Write-Host '[!] PACKTRACK.bat tidak ditemukan, lanjut ke mode update...' -ForegroundColor Yellow
-  }
-  elseif ($act -eq '0') {
-    return
-  }
-  elseif ($act -ne '2') {
-    Write-Host '[!] Pilihan tidak valid.' -ForegroundColor Red
-    Read-Host 'Tekan ENTER untuk menutup'
-    return
+    elseif ($act -ne '2') {
+      Write-Host '[!] Pilihan tidak valid.' -ForegroundColor Red
+      Read-Host 'Tekan ENTER untuk menutup'
+      return
+    }
   }
 }
 else {

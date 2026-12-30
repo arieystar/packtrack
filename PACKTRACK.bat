@@ -38,19 +38,21 @@ echo   [2] Restart Semua Layanan PM2 (Server, Recorder, Cleanup)
 echo   [3] Cek Status Layanan PM2 ^& Alamat Akses (IP LAN / HP / TV)
 echo   [4] Aktifkan Scanner USB-COM (Opsi B2 - Cek Port COM)
 echo   [5] Uninstall / Reset Pengaturan (Buka Menu Pilihan Uninstall)
+echo   [6] Update Aplikasi dari GitHub (Config ^& Video aman)
 echo   [0] Keluar
 echo ============================================================
 echo   Petunjuk: Ketik angka pilihan di bawah lalu tekan ENTER.
-set /p PILIH=Pilihan Anda [1/2/3/4/5/0]: 
+set /p PILIH=Pilihan Anda [1/2/3/4/5/6/0]: 
 
 if "%PILIH%"=="1" goto FULL_INSTALL
 if "%PILIH%"=="2" goto RESTART_PM2
 if "%PILIH%"=="3" goto STATUS_AND_IP
 if "%PILIH%"=="4" goto SERIAL_COM
 if "%PILIH%"=="5" goto UNINSTALL_MENU
+if "%PILIH%"=="6" goto UPDATE_GITHUB
 if "%PILIH%"=="0" exit /b 0
 echo.
-echo [!] Pilihan tidak valid. Ketik angka 0 sampai 5 lalu tekan ENTER.
+echo [!] Pilihan tidak valid. Ketik angka 0 sampai 6 lalu tekan ENTER.
 timeout /t 2 >nul
 goto MAIN_MENU
 
@@ -184,6 +186,12 @@ if not "%LAN_IP%"=="" (
   echo Alamat TV - LAN     : http://%LAN_IP%:%APP_PORT%/display.html
 )
 pause
+goto MAIN_MENU
+
+:UPDATE_GITHUB
+echo.
+echo Mengunduh dan menjalankan update terbaru dari GitHub untuk: %APP_DIR%
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$env:PACKTRACK_DIR='%APP_DIR%'; $env:PACKTRACK_ACTION='update'; irm 'https://raw.githubusercontent.com/arieystar/packtrack/main/install.ps1' | iex"
 goto MAIN_MENU
 
 :SERIAL_COM
