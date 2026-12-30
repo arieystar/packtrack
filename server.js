@@ -1022,10 +1022,11 @@ app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
     responded = true;
     const buf = Buffer.concat(chunks);
     if (code !== 0 || buf.length === 0) {
+      const safeErr = errLog.replace(/(rtsp:\/\/[^:/?#\s]+:)([^@/?#\s]+)(@)/gi, '$1********$3');
       return res.status(500).json({
         ok: false,
         error: 'Gagal mengambil snapshot dari kamera RTSP.',
-        detail: errLog.slice(-400) || 'Pastikan kamera menyala dan username/password RTSP benar.'
+        detail: safeErr.slice(-400) || 'Pastikan kamera menyala dan username/password RTSP benar.'
       });
     }
     res.json({

@@ -165,6 +165,7 @@ function startCamera(cam, recordRoot, segSec, mySig) {
   children.set(cam.id, proc);
 
   let stderrBuf = '';
+  let authFailed = false;
   proc.stderr.on('data', data => {
     stderrBuf += data.toString();
     const lines = stderrBuf.split(/\r\n|\r|\n/);
@@ -174,8 +175,11 @@ function startCamera(cam, recordRoot, segSec, mySig) {
       const line = raw.trim();
       if (!line) continue;
       if (/^frame=|^size=/i.test(line)) continue;
+      if (/401\s*\(?Unauthorized\)?|authorization failed/i.test(line)) {
+        authFailed = true;
+      }
       if (/Opening '|error|fail|invalid|refused|timed out|401|404|warning/i.test(line)) {
-        console.log(`[${cam.id}] ${line}`);
+        console.log(`[${cam.id}] ${maskRtsp(line)}`);
       }
     }
   });
@@ -183,6 +187,11 @@ function startCamera(cam, recordRoot, segSec, mySig) {
   proc.on('close', code => {
     if (children.get(cam.id) === proc) children.delete(cam.id);
     if (shuttingDown || reloading || mySig !== activeSig) return;
+
+    if (authFailed) {
+      console.error(`[${cam.id}] DIHENTIKAN: Autentikasi RTSP ditolak (401 Unauthorized). Tidak akan reconnect otomatis agar kamera tidak ter-lock! Perbaiki user/password RTSP di Admin -> Pengaturan Kamera.`);
+      return;
+    }
 
     const ranMs = Date.now() - startedAt;
     const prevFails = ranMs > 30000 ? 0 : (failCounts.get(cam.id) || 0) + 1;
