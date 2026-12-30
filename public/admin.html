@@ -558,7 +558,10 @@
     <div class="wrap">
       <div class="card">
         <div class="ch">
-          <span>Daftar Resi Tersimpan</span>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span>Daftar Resi Tersimpan</span>
+            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();" style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada scan baru — Refresh</button>
+          </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
               onkeydown="if(event.key==='Enter') loadScans()">
@@ -1124,7 +1127,39 @@
       loadScans();
     }
 
+    let newScanCount = 0;
+
+    function updateNewScanToast() {
+      const btn = document.getElementById('btnNewScanToast');
+      if (!btn) return;
+      if (newScanCount > 0) {
+        btn.style.display = '';
+        btn.textContent = newScanCount === 1
+          ? 'Ada scan baru — Refresh'
+          : ('Ada ' + newScanCount + ' scan baru — Refresh');
+      } else {
+        btn.style.display = 'none';
+      }
+    }
+
+    function connectAdminScanEvents() {
+      try {
+        const es = new EventSource('/api/events');
+        es.onmessage = e => {
+          try {
+            const ev = JSON.parse(e.data);
+            if (ev && (ev.type === 'ok' || ev.type === 'repack_ok')) {
+              newScanCount++;
+              updateNewScanToast();
+            }
+          } catch { }
+        };
+      } catch { }
+    }
+
     async function loadScans() {
+      newScanCount = 0;
+      updateNewScanToast();
       const q = document.getElementById('q').value;
       const cam = document.getElementById('fCam').value;
       const st = document.getElementById('fStatus').value;
@@ -1570,6 +1605,7 @@
     }
 
     loadStatus(); loadScans();
+    connectAdminScanEvents();
     setInterval(loadStatus, 15000);
 
     // ===== SERVER FOLDER PICKER MODAL =====
