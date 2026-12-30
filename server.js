@@ -987,7 +987,7 @@ app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
   const args = [
     '-hide_banner', '-loglevel', 'error',
     '-rtsp_transport', 'tcp',
-    '-rw_timeout', '5000000',
+    '-timeout', '5000000',
     '-i', targetRtsp,
     '-frames:v', '1',
     '-vf', 'scale=960:-2',
