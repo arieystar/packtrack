@@ -20,7 +20,7 @@ mkdir "%REL_DIR%\app\public"
 mkdir "%REL_DIR%\app\mediamtx"
 
 echo [2/5] Menyalin file aplikasi terbaru ke app\...
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js version.js package.json package-lock.json) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js logger.js version.js package.json package-lock.json) do (
   if exist "%%F" copy /y "%%F" "%REL_DIR%\app\" >nul
 )
 if exist "public" xcopy /e /i /y "public\*" "%REL_DIR%\app\public\" >nul

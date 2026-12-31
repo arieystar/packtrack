@@ -222,7 +222,7 @@ try {
       pm2 stop packtrack-server packtrack-recorder packtrack-cleanup packtrack-hid packtrack-serial *> $null
       $ErrorActionPreference = $prevEap
     }
-    $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'shared-logic.js', 'version.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
+    $CodeFiles = @('server.js', 'recorder.js', 'cleanup.js', 'serial-bridge.js', 'hid-bridge.js', 'camera-discovery.js', 'shared-logic.js', 'logger.js', 'version.js', 'package.json', 'package-lock.json', 'PACKTRACK.bat', 'README.txt')
     foreach ($f in $CodeFiles) {
       $src = Join-Path $SrcRoot $f
       if (Test-Path $src) {
