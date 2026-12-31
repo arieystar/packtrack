@@ -1,8 +1,9 @@
 # Folder instalasi, manual & rilis lokal
 .bat installer & manual/
-PackTrack-v10-Release/
+PackTrack-v*-Release/
 *.zip
 *.sha256
+*.exe
 version.json
 
 # Video rekaman & hasil export
@@ -21,12 +22,15 @@ logs/
 *.db-wal
 *.db-shm
 *.log
+*.jsonl
+*.jsonl.prev
 *.bak
 *.tmp
 
 # Konfigurasi lokal & kredensial (password RTSP, PIN Admin, path lokal)
 config/*.json
 .env
+.env.*
 
 # Editor & OS cache
 .agents/
