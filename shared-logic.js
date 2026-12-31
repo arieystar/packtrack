@@ -126,11 +126,34 @@ function resolveRecordSource(cam, allCameras) {
   return { sourceId: String(cam.record_from || cam.id), sourceCam: null, isShared: true, ok: false, error: 'Rantai record_from terlalu dalam' };
 }
 
+function maskRtspUrl(textOrUrl) {
+  const s = String(textOrUrl || '').trim();
+  if (!s) return '';
+  return s.replace(/(rtsp:\/\/[^:/?#\s]+:)([^@/?#\s]+)(@)/gi, '$1********$3');
+}
+
+function unmaskRtspUrl(newUrl, oldUrl) {
+  const s = String(newUrl || '').trim();
+  if (!s || !s.includes(':********@')) return s;
+  const m = String(oldUrl || '').match(/^rtsp:\/\/[^:/?#]+:([^@/?#]+)@/i);
+  if (!m) return s;
+  return s.replace(':********@', ':' + m[1] + '@');
+}
+
+function formatDateFolder(ms = Date.now()) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 module.exports = {
   writeFileAtomic,
   parseTimeMin,
   normalizeTimeStr,
   normalizeDays,
   evaluateRecordingState,
-  resolveRecordSource
+  resolveRecordSource,
+  maskRtspUrl,
+  unmaskRtspUrl,
+  formatDateFolder
 };

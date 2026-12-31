@@ -11,7 +11,10 @@ const {
   normalizeTimeStr,
   normalizeDays,
   evaluateRecordingState,
-  resolveRecordSource
+  resolveRecordSource,
+  maskRtspUrl,
+  unmaskRtspUrl,
+  formatDateFolder
 } = require('./shared-logic');
 const CONFIG_DIR = path.join(__dirname, 'config');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'cameras.json');
@@ -513,12 +516,6 @@ function resolveSafeExportPath(exportDir, relOrName) {
   return full;
 }
 
-function formatDateFolder(ms) {
-  const d = new Date(ms);
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 app.get('/exports/*', requireAdmin, (req, res) => {
   const relPath = req.params[0] || '';
   const { exportDir } = getRuntimePaths();
@@ -580,20 +577,6 @@ app.get('/api/status', (req, res) => {
     cameras: cams
   });
 });
-
-function maskRtspUrl(url) {
-  const s = String(url || '').trim();
-  if (!s) return '';
-  return s.replace(/^(rtsp:\/\/[^:/?#]+:)([^@/?#]+)(@)/i, '$1********$3');
-}
-
-function unmaskRtspUrl(newUrl, oldUrl) {
-  const s = String(newUrl || '').trim();
-  if (!s || !s.includes(':********@')) return s;
-  const m = String(oldUrl || '').match(/^rtsp:\/\/[^:/?#]+:([^@/?#]+)@/i);
-  if (!m) return s;
-  return s.replace(':********@', ':' + m[1] + '@');
-}
 
 const ADMIN_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 const loginAttempts = new Map(); // ip -> { count, resetAt }
@@ -858,6 +841,7 @@ app.post('/api/config/settings', requireAdmin, (req, res) => {
     admin_pin: nextPin
   };
   if (next.target_usage_pct >= next.max_usage_pct) next.target_usage_pct = next.max_usage_pct - 5;
+  if (next.max_resi_length < next.min_resi_length) next.max_resi_length = Math.min(60, Math.max(10, next.min_resi_length));
 
   const recAbs = resolveDir(next.record_root, DEFAULT_SETTINGS.record_root);
   const expAbs = resolveDir(next.export_dir, './exports');
@@ -988,6 +972,8 @@ app.post('/api/cameras/discover', requireAdmin, async (req, res) => {
   }
 });
 
+const activeSnapshots = new Set();
+
 app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
   const { rtsp = '', cam_id = '' } = req.body || {};
   const allCams = loadCameras();
@@ -1004,6 +990,18 @@ app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
   if (!targetRtsp || !/^rtsp:\/\//i.test(targetRtsp)) {
     return res.status(400).json({ ok: false, error: 'URL RTSP tidak valid atau belum diisi.' });
   }
+  if (targetRtsp.includes(':********@')) {
+    return res.status(400).json({ ok: false, error: 'Password RTSP masih termasking. Simpan konfigurasi kamera terlebih dahulu atau masukkan URL RTSP lengkap.' });
+  }
+
+  const snapshotKey = camId || targetRtsp;
+  if (activeSnapshots.has(snapshotKey)) {
+    return res.status(429).json({ ok: false, error: 'Snapshot kamera ini sedang diambil. Tunggu beberapa detik.' });
+  }
+  if (activeSnapshots.size >= 4) {
+    return res.status(429).json({ ok: false, error: 'Server sedang mengambil beberapa snapshot bersamaan. Coba lagi sebentar.' });
+  }
+  activeSnapshots.add(snapshotKey);
 
   const args = [
     '-hide_banner', '-loglevel', 'error',
@@ -1023,6 +1021,7 @@ app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
   let responded = false;
 
   const timer = setTimeout(() => {
+    activeSnapshots.delete(snapshotKey);
     if (responded) return;
     responded = true;
     try { ff.kill('SIGKILL'); } catch { }
@@ -1033,17 +1032,19 @@ app.post('/api/cameras/snapshot', requireAdmin, (req, res) => {
   ff.stderr.on('data', d => { errLog += d.toString(); });
   ff.on('error', err => {
     clearTimeout(timer);
+    activeSnapshots.delete(snapshotKey);
     if (responded) return;
     responded = true;
     res.status(500).json({ ok: false, error: 'Gagal menjalankan FFmpeg: ' + err.message });
   });
   ff.on('close', code => {
     clearTimeout(timer);
+    activeSnapshots.delete(snapshotKey);
     if (responded) return;
     responded = true;
     const buf = Buffer.concat(chunks);
     if (code !== 0 || buf.length === 0) {
-      const safeErr = errLog.replace(/(rtsp:\/\/[^:/?#\s]+:)([^@/?#\s]+)(@)/gi, '$1********$3');
+      const safeErr = maskRtspUrl(errLog);
       return res.status(500).json({
         ok: false,
         error: 'Gagal mengambil snapshot dari kamera RTSP.',

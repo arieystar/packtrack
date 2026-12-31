@@ -3,7 +3,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
-const { evaluateRecordingState, resolveRecordSource } = require('./shared-logic');
+const { evaluateRecordingState, resolveRecordSource, maskRtspUrl } = require('./shared-logic');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const DEFAULT_RECORD_ROOT = './records';
@@ -17,9 +17,6 @@ let activeSig = '';
 let lastStandbyReason = '';
 let lastSharedSig = '';
 
-function maskRtsp(url) {
-  return String(url || '').replace(/:\/\/([^:@/]+):([^@/]+)@/, '://$1:***@');
-}
 
 function loadSettings() {
   try {
@@ -157,7 +154,7 @@ function startCamera(cam, recordRoot, segSec, mySig) {
   ];
 
   const startedAt = Date.now();
-  console.log(`[${new Date().toISOString()}] Start ${cam.id} (${cam.meja}) | RTSP: ${maskRtsp(cam.rtsp)} -> ${pattern}`);
+  console.log(`[${new Date().toISOString()}] Start ${cam.id} (${cam.meja}) | RTSP: ${maskRtspUrl(cam.rtsp)} -> ${pattern}`);
   const proc = spawn('ffmpeg', args, {
     stdio: ['pipe', 'ignore', 'pipe'],
     windowsHide: true
@@ -179,7 +176,7 @@ function startCamera(cam, recordRoot, segSec, mySig) {
         authFailed = true;
       }
       if (/Opening '|error|fail|invalid|refused|timed out|401|404|warning/i.test(line)) {
-        console.log(`[${cam.id}] ${maskRtsp(line)}`);
+        console.log(`[${cam.id}] ${maskRtspUrl(line)}`);
       }
     }
   });

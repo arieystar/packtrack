@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { APP_VERSION } = require('./version');
+const { formatDateFolder } = require('./shared-logic');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const DATA_DIR = path.join(__dirname, 'data');
@@ -51,12 +52,12 @@ function cleanupOldExports(exportDir, retentionMs) {
   const now = Date.now();
   let removed = 0;
 
-  function walk(dir, isRoot) {
+  function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fp = path.join(dir, entry.name);
       try {
         if (entry.isDirectory()) {
-          walk(fp, false);
+          walk(fp);
           if (fs.readdirSync(fp).length === 0) {
             fs.rmdirSync(fp);
           }
@@ -75,15 +76,13 @@ function cleanupOldExports(exportDir, retentionMs) {
     }
   }
 
-  walk(exportDir, true);
+  walk(exportDir);
   if (removed > 0) console.log(`[Cleanup v10] Hapus ${removed} klip MP4 export lama di ${exportDir}`);
 }
 
 function runDailyBackup() {
   try {
-    const d = new Date();
-    const p = n => String(n).padStart(2, '0');
-    const dayKey = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    const dayKey = formatDateFolder();
     const todayDir = path.join(BACKUP_DIR, dayKey);
     if (fs.existsSync(todayDir)) return;
     fs.mkdirSync(todayDir, { recursive: true });
