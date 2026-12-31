@@ -6,16 +6,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PackTrack Admin v10 — Cari Resi, Pos, Storage &amp; Kamera</title>
   <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+      --border: #d0d5dd;
+      --text: #181d25;
+      --muted: #6b7280;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success: #15803d;
+      --danger: #b91c1c;
+      --focus-ring: #2563eb;
+    }
+
     * {
       box-sizing: border-box;
     }
 
     body {
-      font-family: "Segoe UI", Arial, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
       margin: 0;
-      background: #f3f4f6;
-      color: #181d25;
+      background: var(--bg);
+      color: var(--text);
       font-size: 13px;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    table,
+    .pill,
+    .cam-chip {
+      font-variant-numeric: tabular-nums;
     }
 
     .top {
@@ -1166,6 +1191,10 @@
     async function loadScans() {
       newScanCount = 0;
       updateNewScanToast();
+      const rowsEl = document.getElementById('rows');
+      if (rowsEl && !scansData.length) {
+        rowsEl.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted); padding:14px;">Memuat data resi...</td></tr>';
+      }
       const q = document.getElementById('q').value;
       const cam = document.getElementById('fCam').value;
       const st = document.getElementById('fStatus').value;
@@ -1176,13 +1205,20 @@
         '&status=' + encodeURIComponent(st) +
         '&from=' + encodeURIComponent(from) +
         '&to=' + encodeURIComponent(to);
-      const r = await fetch(url);
-      scansData = await r.json();
-      if (activeRow) {
-        const refreshed = scansData.find(x => x.id === activeRow.id);
-        if (refreshed) activeRow = refreshed;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        scansData = await r.json();
+        if (activeRow) {
+          const refreshed = scansData.find(x => x.id === activeRow.id);
+          if (refreshed) activeRow = refreshed;
+        }
+        renderRows();
+      } catch (err) {
+        if (rowsEl) {
+          rowsEl.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--danger); padding:14px;">Gagal memuat data resi (' + esc(err.message) + '). <button onclick="loadScans()" style="margin-left:6px;">Coba Lagi</button></td></tr>';
+        }
       }
-      renderRows();
     }
 
     async function loadManualSegments() {
@@ -1334,14 +1370,26 @@
         '2. Barang dipacking sesuai pesanan' + (note ? ' (' + note + ')' : '') + '.\n' +
         '3. Paket telah dilakban/disegel penuh dan ditempel resi ' + activeRow.resi + '.\n\n' +
         'Mohon keputusan banding dapat disetujui. Terima kasih.';
+      const showCopied = () => {
+        const expMsg = document.getElementById('expMsg');
+        if (expMsg) {
+          expMsg.style.color = '#15803d';
+          expMsg.textContent = 'Teks banding disalin ke clipboard!';
+          setTimeout(() => {
+            if (expMsg.textContent === 'Teks banding disalin ke clipboard!') expMsg.textContent = '';
+          }, 3000);
+        } else {
+          alert('Teks banding disalin!');
+        }
+      };
       if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(txt).then(() => alert('Teks banding disalin!')).catch(() => {
+        navigator.clipboard.writeText(txt).then(showCopied).catch(() => {
           const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
-          document.execCommand('copy'); ta.remove(); alert('Teks banding disalin!');
+          document.execCommand('copy'); ta.remove(); showCopied();
         });
       } else {
         const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
-        document.execCommand('copy'); ta.remove(); alert('Teks banding disalin!');
+        document.execCommand('copy'); ta.remove(); showCopied();
       }
     }
     async function doExport() {
@@ -2027,6 +2075,14 @@
     function closeFramingModal() {
       document.getElementById('framingModal').classList.remove('open');
     }
+
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains('open')) el.classList.remove('open');
+      });
+    });
 
     function toggleFramingOverlay() {
       const img = document.getElementById('framingImg');
