@@ -24,6 +24,7 @@ for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js came
   if exist "%%F" copy /y "%%F" "%REL_DIR%\app\" >nul
 )
 if exist "public" xcopy /e /i /y "public\*" "%REL_DIR%\app\public\" >nul
+if exist "fonts" xcopy /e /i /y "fonts\*" "%REL_DIR%\app\fonts\" >nul
 if exist "mediamtx" xcopy /e /i /y "mediamtx\*" "%REL_DIR%\app\mediamtx\" >nul
 
 echo [3/5] Membuat template config bersih (tanpa password asli)...

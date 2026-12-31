@@ -36,7 +36,7 @@ const DEFAULT_SETTINGS = {
   segment_minutes: 15,
   max_usage_pct: 85,
   target_usage_pct: 80,
-  watermark_font: "C:/Windows/Fonts/arial.ttf",
+  watermark_font: "./fonts/consola.ttf",
   recording_mode: "auto",
   schedule_enabled: false,
   schedule_start: "08:00",
@@ -466,12 +466,49 @@ function resolveDir(p, fallback) {
   return path.isAbsolute(raw) ? raw : path.resolve(__dirname, raw);
 }
 
+const FONTS_DIR = path.join(__dirname, 'fonts');
+
+function resolveWatermarkFont(configuredFont) {
+  const envFont = String(process.env.WATERMARK_FONT || '').trim();
+  if (envFont) {
+    const absEnv = resolveDir(envFont, '');
+    if (fs.existsSync(absEnv)) return absEnv;
+  }
+
+  let bundledFont = '';
+  try {
+    if (fs.existsSync(FONTS_DIR)) {
+      const files = fs.readdirSync(FONTS_DIR).filter(f => /\.(ttf|otf)$/i.test(f)).sort();
+      const preferred = files.find(f => /^consola/i.test(f)) || files[0];
+      if (preferred) bundledFont = path.join(FONTS_DIR, preferred);
+    }
+  } catch { }
+
+  const cfgFont = String(configuredFont || '').trim();
+  const isLegacyDefault = /^c:[\\/]windows[\\/]fonts[\\/]arial\.ttf$/i.test(cfgFont);
+  if (cfgFont && !isLegacyDefault) {
+    const absCfg = resolveDir(cfgFont, '');
+    if (fs.existsSync(absCfg)) return absCfg;
+  }
+
+  if (bundledFont && fs.existsSync(bundledFont)) return bundledFont;
+
+  const winFallbacks = [
+    'C:/Windows/Fonts/consola.ttf',
+    'C:/Windows/Fonts/arial.ttf'
+  ];
+  for (const fb of winFallbacks) {
+    if (fs.existsSync(fb)) return fb;
+  }
+  return cfgFont || 'C:/Windows/Fonts/arial.ttf';
+}
+
 function getRuntimePaths() {
   const cfg = loadSettings();
   const recordRoot = resolveDir(process.env.RECORD_ROOT || cfg.record_root, DEFAULT_SETTINGS.record_root);
   const exportDir = resolveDir(cfg.export_dir, './exports');
   const segmentMs = Math.max(5, Number(cfg.segment_minutes) || 15) * 60 * 1000;
-  const fontPath = String(process.env.WATERMARK_FONT || cfg.watermark_font || DEFAULT_SETTINGS.watermark_font);
+  const fontPath = resolveWatermarkFont(cfg.watermark_font);
   return { cfg, recordRoot, exportDir, segmentMs, fontPath };
 }
 
@@ -1703,7 +1740,17 @@ function loadCameraSegments(recordRoot, recTarget, segmentMs) {
   return { exists: true, camDir, segments };
 }
 
-function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, wmRawText, tagId, res, onSuccess }) {
+function fmtClockOnly(ms) {
+  const d = new Date(Number(ms));
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function escapeDrawtextVal(str) {
+  return String(str || '').replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, wmRawText, scanTimeMs = null, tagId, res, onSuccess }) {
   const t0 = Date.now();
   const { recordRoot, exportDir, segmentMs, fontPath } = getRuntimePaths();
   fs.mkdirSync(exportDir, { recursive: true });
@@ -1766,9 +1813,24 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     wmPath = path.join(EXPORT_DIR_SAFE(exportDir), `wm_${tagId}_${Date.now()}.txt`);
     fs.writeFileSync(wmPath, wmRawText, 'utf8');
     const wmPathEsc = wmPath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
-    const fontSize = exportMode === 'wm_720' ? 20 : 24;
-    const drawtext = `drawtext=fontfile='${fontEsc}':textfile='${wmPathEsc}':x=18:y=18:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=8`;
-    const vf = exportMode === 'wm_720' ? `scale=1280:-2,${drawtext}` : drawtext;
+    const fontSize = exportMode === 'wm_720' ? 18 : 22;
+    const lineStep = fontSize + 16;
+    const startEpochSec = Math.floor(startMs / 1000);
+    const rangeText = escapeDrawtextVal(`REKAM: ${fmtClockOnly(startMs)} - ${fmtClockOnly(endMs)} | JAM: `);
+
+    const filters = [];
+    if (exportMode === 'wm_720') filters.push('scale=1280:-2');
+    filters.push(`drawtext=fontfile='${fontEsc}':textfile='${wmPathEsc}':x=18:y=18:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=6`);
+    filters.push(`drawtext=fontfile='${fontEsc}':text='${rangeText}%{pts\\:localtime\\:${startEpochSec}\\:%H\\\\\\:%M\\\\\\:%S}':x=18:y=${18 + lineStep}:fontsize=${fontSize}:fontcolor=yellow:box=1:boxcolor=black@0.65:boxborderw=6`);
+
+    if (Number.isFinite(scanTimeMs) && scanTimeMs >= startMs && scanTimeMs <= endMs) {
+      const scanOffsetSec = (scanTimeMs - startMs) / 1000;
+      const scanStart = Math.max(0, scanOffsetSec - 0.5).toFixed(2);
+      const scanEnd = Math.min(durSec, scanOffsetSec + 2.5).toFixed(2);
+      filters.push(`drawtext=fontfile='${fontEsc}':text='[TITIK SCAN]':x=18:y=${18 + lineStep * 2}:fontsize=${fontSize}:fontcolor=black:box=1:boxcolor=lime@0.9:boxborderw=6:enable='between(t,${scanStart},${scanEnd})'`);
+    }
+
+    const vf = filters.join(',');
     encodeArgs = [
       '-map', '0:v:0',
       '-map', '0:a:0?',
@@ -1846,7 +1908,17 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     }
     const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(1));
     if (onSuccess) onSuccess(relName);
-    res.json({ ok: true, url: `/exports/${relName}`, filename: relName, mode: exportMode, record_cam: recTarget, elapsedSec });
+    res.json({
+      ok: true,
+      url: `/exports/${relName}`,
+      filename: relName,
+      mode: exportMode,
+      record_cam: recTarget,
+      elapsedSec,
+      startMs,
+      endMs,
+      scanTimeMs: Number.isFinite(scanTimeMs) ? scanTimeMs : null
+    });
   });
 }
 
@@ -1884,6 +1956,7 @@ app.post('/api/export', requireAdmin, (req, res) => {
     outName,
     exportMode,
     wmRawText,
+    scanTimeMs: row.scan_time_ms,
     tagId: row.id,
     res,
     onSuccess: name => store.setExportFile(row.id, name)

@@ -586,7 +586,9 @@
         <div class="ch">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>Daftar Resi Tersimpan</span>
-            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();" style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada scan baru — Refresh</button>
+            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();"
+              style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada
+              scan baru — Refresh</button>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
@@ -1282,8 +1284,10 @@
         showMsg('mvMsg', true, 'Berhasil dipotong dalam ' + (d.elapsedSec ?? '-') + ' detik: ' + d.filename);
         document.getElementById('mvPreviewBox').innerHTML =
           '<div><strong>' + esc(d.filename) + '</strong> (sumber: <code>' + esc(d.record_cam) + '</code>)</div>' +
-          '<video src="/exports/' + encodeExportPath(d.filename) + '?t=' + Date.now() + '" controls autoplay style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+          '<video id="mvVideoPlayer" src="/exports/' + encodeExportPath(d.filename) + '?t=' + Date.now() + '" controls autoplay style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+          '<div id="mvLiveClock" style="margin-top:4px; padding:4px 8px; background:#111827; color:#fde68a; font-family:Consolas,monospace; font-size:12px; border-radius:4px;">Jam Rekaman: --:--:--</div>' +
           '<div style="margin-top:6px;"><a href="/exports/' + encodeExportPath(d.filename) + '" download>Unduh MP4 (' + esc(d.filename) + ')</a></div>';
+        attachVideoLiveClock(document.getElementById('mvVideoPlayer'), document.getElementById('mvLiveClock'), d.startMs, d.scanTimeMs);
       } catch (err) {
         showMsg('mvMsg', false, 'Gagal terhubung ke server: ' + err.message);
       } finally {
@@ -1298,6 +1302,37 @@
       if (el) el.textContent = 'Total durasi klip: ' + (p + o) + ' detik (' + p + 's sebelum + ' + o + 's sesudah scan)';
     }
 
+    const exportClockMeta = new Map();
+
+    function fmtClockMs(ms) {
+      if (!Number.isFinite(ms)) return '--:--:--';
+      const d = new Date(ms);
+      const p = n => String(n).padStart(2, '0');
+      return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    function fmtMmSs(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function attachVideoLiveClock(videoEl, labelEl, startMs, scanMs) {
+      if (!videoEl || !labelEl || !Number.isFinite(startMs)) return;
+      const update = () => {
+        const curSec = Number(videoEl.currentTime || 0);
+        const durSec = Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
+        const absMs = startMs + curSec * 1000;
+        const isScanMoment = Number.isFinite(scanMs) && Math.abs(absMs - scanMs) <= 1500;
+        labelEl.innerHTML =
+          'Jam Rekaman: <strong>' + esc(fmtClockMs(absMs)) + '</strong>' +
+          ' &nbsp;|&nbsp; Posisi: ' + esc(fmtMmSs(curSec)) + (durSec > 0 ? ' / ' + esc(fmtMmSs(durSec)) : '') +
+          (isScanMoment ? ' &nbsp;<span style="background:#16a34a; color:#fff; padding:1px 6px; border-radius:3px; font-weight:700;">TITIK SCAN</span>' : '');
+      };
+      videoEl.addEventListener('loadedmetadata', update);
+      videoEl.addEventListener('timeupdate', update);
+      update();
+    }
+
     function encodeExportPath(rel) {
       return String(rel || '').replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
     }
@@ -1310,7 +1345,8 @@
       const preDef = activeRow.scan_mode === 'end' ? 90 : 5;
       const postDef = activeRow.scan_mode === 'end' ? 10 : 90;
       const vHtml = activeRow.export_file
-        ? '<video src="/exports/' + encodeExportPath(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+        ? '<video id="scanVideoPlayer" src="/exports/' + encodeExportPath(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+        '<div id="scanLiveClock" style="margin-top:4px; padding:4px 8px; background:#111827; color:#fde68a; font-family:Consolas,monospace; font-size:12px; border-radius:4px;">Jam Rekaman: --:--:--</div>' +
         '<div style="margin-top:5px;"><a href="/exports/' + encodeExportPath(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
         : '<div style="margin-top:8px; color:#6b7280;">Belum di-export.</div>';
 
@@ -1346,6 +1382,13 @@
         '</select><button class="ok" onclick="saveCase()">Simpan Status</button><span id="saveMsg" style="font-size:12px; color:#15803d; align-self:center;"></span></div>' +
         '<textarea id="caseNote" rows="3" style="width:100%;" placeholder="Catatan komplain / nomor tiket / daftar qty barang...">' + esc(activeRow.note || '') + '</textarea>';
       updateDurInfo();
+      if (activeRow.export_file) {
+        const meta = exportClockMeta.get(activeRow.id) || {
+          startMs: activeRow.scan_time_ms - preDef * 1000,
+          scanTimeMs: activeRow.scan_time_ms
+        };
+        attachVideoLiveClock(document.getElementById('scanVideoPlayer'), document.getElementById('scanLiveClock'), meta.startMs, meta.scanTimeMs);
+      }
     }
 
     function shiftTime(addPre, addPost) {
@@ -1417,6 +1460,9 @@
         const d = await r.json();
         if (!d.ok) { msg.style.color = '#b91c1c'; msg.textContent = d.error + (d.detail ? ' | ' + d.detail : ''); btn.disabled = false; return; }
         activeRow.export_file = d.filename;
+        if (Number.isFinite(d.startMs)) {
+          exportClockMeta.set(activeRow.id, { startMs: d.startMs, scanTimeMs: d.scanTimeMs });
+        }
         selectRow(activeRow.id);
         const ms2 = document.getElementById('exportMode');
         if (ms2) ms2.value = chosenMode;
@@ -2147,11 +2193,16 @@
           </label>
           <button id="btnFramingRefresh" class="pri" onclick="refreshFramingSnapshot()">↻ Ambil Ulang Foto</button>
         </div>
-        <div style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
-          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...</div>
+        <div
+          style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
+          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...
+          </div>
           <img id="framingImg" alt="Snapshot Kamera" style="width:100%; display:none;">
-          <div id="framingOverlay" style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
-            <span style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
+          <div id="framingOverlay"
+            style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
+            <span
+              style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA
+              AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
           </div>
         </div>
         <div id="framingMsg" class="msg" style="margin-top:0;"></div>

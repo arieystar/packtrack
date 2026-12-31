@@ -241,6 +241,13 @@ try {
       Write-Host "    -> public\" -ForegroundColor Gray
       Copy-Item "$pubSrc\*" $pubDst -Recurse -Force
     }
+    $fontsSrc = Join-Path $SrcRoot 'fonts'
+    $fontsDst = Join-Path $InstallDir 'fonts'
+    if (Test-Path $fontsSrc) {
+      if (-not (Test-Path $fontsDst)) { New-Item -ItemType Directory -Path $fontsDst -Force | Out-Null }
+      Write-Host "    -> fonts\" -ForegroundColor Gray
+      Copy-Item "$fontsSrc\*" $fontsDst -Recurse -Force
+    }
     $mtxSrc = Join-Path $SrcRoot 'mediamtx'
     $mtxDst = Join-Path $InstallDir 'mediamtx'
     if (Test-Path $mtxSrc) {
