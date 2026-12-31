@@ -109,6 +109,10 @@ if (-not $UiWindow) {
 
 $Host.UI.RawUI.WindowTitle = 'PackTrack VMS v10 - Installer & Manager'
 try {
+  try {
+    $Host.UI.RawUI.BackgroundColor = 'Black'
+    $Host.UI.RawUI.ForegroundColor = 'Gray'
+  } catch {}
   Clear-Host
 
   Write-Host '============================================================' -ForegroundColor Cyan
@@ -171,7 +175,7 @@ try {
       if ([string]::IsNullOrWhiteSpace($act) -or $act -eq '1') {
         $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
         if (Test-Path $BatPath) {
-          & cmd.exe /c "`"$BatPath`""
+          Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$BatPath`"" -WorkingDirectory $InstallDir -Wait
           return
         }
         Write-Host '[!] PACKTRACK.bat tidak ditemukan, lanjut ke mode update...' -ForegroundColor Yellow
@@ -330,7 +334,7 @@ try {
     Show-Bar 100 'Siap menjalankan setup PackTrack.bat...'
     Write-Host ''
     $BatPath = Join-Path $InstallDir 'PACKTRACK.bat'
-    & cmd.exe /c "`"$BatPath`""
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$BatPath`"" -WorkingDirectory $InstallDir -Wait
   }
 }
 catch {
