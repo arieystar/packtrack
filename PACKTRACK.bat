@@ -39,10 +39,11 @@ echo   [3] Cek Status Layanan PM2 ^& Alamat Akses (IP LAN / HP / TV)
 echo   [4] Aktifkan Scanner USB-COM (Opsi B2 - Cek Port COM)
 echo   [5] Uninstall / Reset Pengaturan (Buka Menu Pilihan Uninstall)
 echo   [6] Update Aplikasi dari GitHub (Config ^& Video aman)
+echo   [7] Reset PIN Admin (Jika Lupa PIN)
 echo   [0] Keluar
 echo ============================================================
 echo   Petunjuk: Ketik angka pilihan di bawah lalu tekan ENTER.
-set /p PILIH=Pilihan Anda [1/2/3/4/5/6/0]: 
+set /p PILIH=Pilihan Anda [1/2/3/4/5/6/7/0]: 
 
 if "%PILIH%"=="1" goto FULL_INSTALL
 if "%PILIH%"=="2" goto RESTART_PM2
@@ -50,9 +51,10 @@ if "%PILIH%"=="3" goto STATUS_AND_IP
 if "%PILIH%"=="4" goto SERIAL_COM
 if "%PILIH%"=="5" goto UNINSTALL_MENU
 if "%PILIH%"=="6" goto UPDATE_GITHUB
+if "%PILIH%"=="7" goto RESET_ADMIN_PIN
 if "%PILIH%"=="0" exit /b 0
 echo.
-echo [!] Pilihan tidak valid. Ketik angka 0 sampai 6 lalu tekan ENTER.
+echo [!] Pilihan tidak valid. Ketik angka 0 sampai 7 lalu tekan ENTER.
 timeout /t 2 >nul
 goto MAIN_MENU
 
@@ -195,6 +197,32 @@ goto MAIN_MENU
 echo.
 echo Mengunduh dan menjalankan update terbaru dari GitHub untuk: %APP_DIR%
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$env:PACKTRACK_DIR='%APP_DIR%'; $env:PACKTRACK_ACTION='update'; irm 'https://raw.githubusercontent.com/arieystar/packtrack/main/install.ps1' | iex"
+goto MAIN_MENU
+
+:RESET_ADMIN_PIN
+echo.
+echo ============================================================
+echo   RESET PIN ADMIN PACKTRACK
+echo ============================================================
+if not exist "config\settings.json" (
+  echo [INFO] File config\settings.json belum ada. Jalankan menu [1] atau buka server terlebih dahulu.
+  pause
+  goto MAIN_MENU
+)
+set "NEW_ADMIN_PIN="
+set /p NEW_ADMIN_PIN=Masukkan PIN Admin baru ^(atau tekan ENTER untuk hapus PIN/buka kunci^): 
+powershell -NoProfile -Command "$sp = 'config\settings.json'; try { $j = Get-Content $sp -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Host '[ERROR] Gagal membaca settings.json'; exit 1 }; $pin = ($env:NEW_ADMIN_PIN + '').Trim(); $j | Add-Member -NotePropertyName 'admin_pin' -NotePropertyValue $pin -Force; $tmp = $sp + '.tmp'; [System.IO.File]::WriteAllText($tmp, ($j | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false)); Move-Item -Path $tmp -Destination $sp -Force; if ($pin) { Write-Host '[OK] PIN Admin berhasil diubah.' -ForegroundColor Green } else { Write-Host '[OK] PIN Admin dikosongkan (akses terbuka sementara).' -ForegroundColor Yellow }"
+if errorlevel 1 (
+  pause
+  goto MAIN_MENU
+)
+where pm2 >nul 2>nul
+if not errorlevel 1 (
+  echo Merestart packtrack-server untuk reset kunci percobaan login...
+  call pm2 restart packtrack-server >nul 2>nul
+)
+echo Selesai. Silakan buka kembali halaman Admin atau Log Sistem.
+pause
 goto MAIN_MENU
 
 :SERIAL_COM
