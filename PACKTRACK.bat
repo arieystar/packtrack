@@ -210,8 +210,8 @@ if not exist "config\settings.json" (
   goto MAIN_MENU
 )
 set "NEW_ADMIN_PIN="
-set /p NEW_ADMIN_PIN=Masukkan PIN Admin baru ^(atau tekan ENTER untuk hapus PIN/buka kunci^): 
-powershell -NoProfile -Command "$sp = 'config\settings.json'; try { $j = Get-Content $sp -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Host '[ERROR] Gagal membaca settings.json'; exit 1 }; $pin = ($env:NEW_ADMIN_PIN + '').Trim(); $j | Add-Member -NotePropertyName 'admin_pin' -NotePropertyValue $pin -Force; $tmp = $sp + '.tmp'; [System.IO.File]::WriteAllText($tmp, ($j | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false)); Move-Item -Path $tmp -Destination $sp -Force; if ($pin) { Write-Host '[OK] PIN Admin berhasil diubah.' -ForegroundColor Green } else { Write-Host '[OK] PIN Admin dikosongkan (akses terbuka sementara).' -ForegroundColor Yellow }"
+set /p NEW_ADMIN_PIN="Masukkan PIN Admin baru (atau tekan ENTER untuk hapus PIN/buka kunci): "
+powershell -NoProfile -Command "$sp = 'config\settings.json'; try { $j = Get-Content $sp -Raw -Encoding UTF8 | ConvertFrom-Json; if (-not $j) { $j = [pscustomobject]@{} }; $pin = ($env:NEW_ADMIN_PIN + '').Trim(); $j | Add-Member -NotePropertyName 'admin_pin' -NotePropertyValue $pin -Force; $tmp = $sp + '.tmp'; [System.IO.File]::WriteAllText($tmp, ($j | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false)); Move-Item -Path $tmp -Destination $sp -Force; if ($pin) { Write-Host '[OK] PIN Admin berhasil diubah.' -ForegroundColor Green } else { Write-Host '[OK] PIN Admin dikosongkan (akses terbuka sementara).' -ForegroundColor Yellow } } catch { Write-Host ('[ERROR] Gagal memperbarui settings.json: ' + $_.Exception.Message) -ForegroundColor Red; exit 1 }"
 if errorlevel 1 (
   pause
   goto MAIN_MENU
