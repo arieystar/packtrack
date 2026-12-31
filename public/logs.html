@@ -883,7 +883,12 @@
     async function loadLogs() {
       const tbody = document.getElementById('logsTbody');
       const errBanner = document.getElementById('errorBanner');
+      const refreshBtn = document.getElementById('refreshBtn');
+      const applyBtn = document.getElementById('applyFilterBtn');
       errBanner.style.display = 'none';
+      refreshBtn.disabled = true;
+      applyBtn.disabled = true;
+      refreshBtn.textContent = 'Memuat...';
 
       try {
         const params = buildFilterParams();
@@ -907,6 +912,10 @@
         if (!currentItems.length) {
           tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak dapat memuat data log. Klik "Coba Lagi".</td></tr>';
         }
+      } finally {
+        refreshBtn.disabled = false;
+        applyBtn.disabled = false;
+        refreshBtn.textContent = 'Refresh';
       }
     }
 

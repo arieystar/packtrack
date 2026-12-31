@@ -286,6 +286,12 @@ function createStore(dataDir) {
       if (fs.existsSync(jsonPath)) state = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     } catch { }
     const save = () => writeFileAtomic(jsonPath, JSON.stringify(state, null, 2));
+    const logPath = path.join(dataDir, 'packtrack_logs.json');
+    let logState = { nextId: 1, rows: [] };
+    try {
+      if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8'));
+    } catch { }
+    const saveLogs = () => writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
     return {
       engine: 'json-local',
       countScans() { return state.rows.length; },
@@ -352,9 +358,6 @@ function createStore(dataDir) {
         return [...state.rows].sort((a, b) => b.scan_time_ms - a.scan_time_ms).slice(0, 5000);
       },
       insertLog(entry) {
-        const logPath = path.join(dataDir, 'packtrack_logs.json');
-        let logState = { nextId: 1, rows: [] };
-        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
         const id = logState.nextId++;
         logState.rows.push({
           id,
@@ -370,15 +373,12 @@ function createStore(dataDir) {
           resolved_at_ms: 0
         });
         if (logState.rows.length > 5000) logState.rows = logState.rows.slice(-5000);
-        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        saveLogs();
         return id;
       },
       queryLogs({ q, level, source, status, fromMs, toMs, limit = 150, offset = 0 }) {
-        const logPath = path.join(dataDir, 'packtrack_logs.json');
-        let rows = [];
-        try { if (fs.existsSync(logPath)) rows = JSON.parse(fs.readFileSync(logPath, 'utf8')).rows || []; } catch { }
         const ql = String(q || '').toLowerCase();
-        const filtered = rows.filter(r =>
+        const filtered = logState.rows.filter(r =>
           (!ql || (r.message || '').toLowerCase().includes(ql) || (r.event_code || '').toLowerCase().includes(ql) || (r.source || '').toLowerCase().includes(ql) || (r.context || '').toLowerCase().includes(ql)) &&
           (!level || level === 'ALL' || r.level === level) &&
           (!source || source === 'ALL' || r.source === source) &&
@@ -386,19 +386,16 @@ function createStore(dataDir) {
           (!Number.isFinite(fromMs) || r.timestamp_ms >= fromMs) &&
           (!Number.isFinite(toMs) || r.timestamp_ms <= toMs)
         ).sort((a, b) => b.timestamp_ms - a.timestamp_ms || b.id - a.id);
-        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 150));
-        const safeOffset = Math.max(0, Number(offset) || 0);
-        return { items: filtered.slice(safeOffset, safeOffset + safeLimit), total: filtered.length };
-      },
-      getLogSummary(nowMs = Date.now()) {
-        const logPath = path.join(dataDir, 'packtrack_logs.json');
-        let rows = [];
-        try { if (fs.existsSync(logPath)) rows = JSON.parse(fs.readFileSync(logPath, 'utf8')).rows || []; } catch { }
+          const safeLimit = Math.max(1, Math.min(500, Number(limit) || 150));
+          const safeOffset = Math.max(0, Number(offset) || 0);
+          return { items: filtered.slice(safeOffset, safeOffset + safeLimit), total: filtered.length };
+        },
+          getLogSummary(nowMs = Date.now()) {
         const since24h = nowMs - 24 * 60 * 60 * 1000;
-        const counts = { CRITICAL: 0, ERROR: 0, WARN: 0, INFO: 0 };
-        let openIssues = 0;
-        const srcMap = {};
-        for (const r of rows) {
+      const counts = { CRITICAL: 0, ERROR: 0, WARN: 0, INFO: 0 };
+      let openIssues = 0;
+      const srcMap = {};
+        for (const r of logState.rows) {
           if (r.timestamp_ms >= since24h && counts[r.level] !== undefined) counts[r.level]++;
           if (r.status === 'open' && ['CRITICAL', 'ERROR', 'WARN'].includes(r.level)) openIssues++;
           if (!srcMap[r.source] || r.timestamp_ms > srcMap[r.source]) srcMap[r.source] = r.timestamp_ms;
@@ -409,26 +406,20 @@ function createStore(dataDir) {
           warn24h: counts.WARN,
           info24h: counts.INFO,
           openIssues,
-          totalLogs: rows.length,
+          totalLogs: logState.rows.length,
           latestPerSource: Object.entries(srcMap).map(([source, last_ms]) => ({ source, last_ms }))
         };
       },
       updateLogStatus(id, status, resolutionNote) {
-        const logPath = path.join(dataDir, 'packtrack_logs.json');
-        let logState = { nextId: 1, rows: [] };
-        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
         const item = logState.rows.find(r => r.id === Number(id));
         if (!item) return false;
         item.status = ['open', 'resolved', 'ignored'].includes(status) ? status : 'resolved';
         item.resolution_note = String(resolutionNote || '').slice(0, 500);
         item.resolved_at_ms = item.status === 'open' ? 0 : Date.now();
-        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        saveLogs();
         return true;
       },
       resolveAllOpenLogs(resolutionNote) {
-        const logPath = path.join(dataDir, 'packtrack_logs.json');
-        let logState = { nextId: 1, rows: [] };
-        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
         let count = 0;
         const now = Date.now();
         for (const item of logState.rows) {
@@ -439,14 +430,11 @@ function createStore(dataDir) {
             count++;
           }
         }
-        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        saveLogs();
         return count;
       },
       pruneOldLogs() { },
       clearLogs({ onlyResolved = true, olderThanDays = 0 }) {
-        const logPath = path.join(dataDir, 'packtrack_logs.json');
-        let logState = { nextId: 1, rows: [] };
-        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
         const before = logState.rows.length;
         const cutoff = olderThanDays > 0 ? Date.now() - olderThanDays * 24 * 60 * 60 * 1000 : 0;
         logState.rows = logState.rows.filter(r => {
@@ -454,7 +442,7 @@ function createStore(dataDir) {
           if (cutoff > 0 && r.timestamp_ms >= cutoff) return true;
           return false;
         });
-        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        saveLogs();
         return before - logState.rows.length;
       }
     };
