@@ -3,6 +3,7 @@ const path = require('path');
 
 const { APP_VERSION } = require('./version');
 const { formatDateFolder } = require('./shared-logic');
+const { logWorkerEvent } = require('./logger');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const DATA_DIR = path.join(__dirname, 'data');
@@ -163,9 +164,23 @@ function runCleanup() {
     console.log(`[Cleanup v10] Hapus ${deleted} file lama. Terpakai kini: ${(usage * 100).toFixed(1)}%`);
     if (usage >= maxRatio && deleted === 0) {
       console.warn(`[Cleanup v10] PERINGATAN: Disk masih ${(usage * 100).toFixed(1)}% namun tidak ada file .mkv > 30 menit yang bisa dihapus (cek file non-PackTrack di drive ini).`);
+      logWorkerEvent({
+        level: 'WARN',
+        source: 'cleanup',
+        event_code: 'DISK_HIGH_NO_MKV',
+        message: `Disk mencapai ${(usage * 100).toFixed(1)}% namun tidak ada file .mkv > 30 menit yang bisa dihapus.`,
+        context: { recordRoot, usagePct: Number((usage * 100).toFixed(1)) }
+      });
     }
   } catch (err) {
     console.error('[Cleanup v10] Error:', err.message);
+    logWorkerEvent({
+      level: 'ERROR',
+      source: 'cleanup',
+      event_code: 'CLEANUP_ERROR',
+      message: `Error saat menjalankan cleanup: ${err.message}`,
+      stack: err.stack || ''
+    });
   }
 }
 

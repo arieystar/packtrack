@@ -549,6 +549,7 @@
       <a href="/display.html" target="_blank" style="color:#fde68a; font-size:12px; font-weight:600;">Buka Layar TV
         (/display.html)</a>
       <a href="/scanner.html" target="_blank" style="color:#93c5fd; font-size:12px;">Scanner Meja</a>
+      <a href="/logs.html" style="color:#fca5a5; font-size:12px; font-weight:600;">Log Sistem</a>
       <a href="#" onclick="downloadCsvWithPin(event)" style="color:#86efac; font-size:12px;">Download CSV</a>
       <button id="btnLockAdmin" onclick="lockAdminSession()"
         style="display:none; font-size:11.5px; padding:3px 8px; background:#374151; color:#fff; border-color:#4b5563;">Kunci
@@ -2347,6 +2348,37 @@
       </div>
     </div>
   </div>
+  <script>
+    (function () {
+      let lastSent = 0;
+      function sendClientLog(msg, stack, code) {
+        const now = Date.now();
+        if (now - lastSent < 3000) return;
+        lastSent = now;
+        try {
+          fetch('/api/logs/client', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source: 'admin-ui',
+              level: 'ERROR',
+              event_code: code || 'CLIENT_JS_ERROR',
+              message: String(msg || 'Unknown JS Error'),
+              stack: String(stack || ''),
+              url: location.pathname
+            })
+          }).catch(() => {});
+        } catch {}
+      }
+      window.addEventListener('error', (e) => {
+        sendClientLog(e.message || 'Uncaught error', e.error && e.error.stack ? e.error.stack : `${e.filename}:${e.lineno}`, 'CLIENT_JS_ERROR');
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        const r = e.reason;
+        sendClientLog(r && r.message ? r.message : String(r), r && r.stack ? r.stack : '', 'CLIENT_PROMISE_REJECTION');
+      });
+    })();
+  </script>
 </body>
 
 </html>

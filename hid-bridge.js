@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
 const { writeFileAtomic } = require('./shared-logic');
+const { logWorkerEvent } = require('./logger');
 const CONFIG_PATH = path.join(__dirname, 'config', 'hid_scanners.json');
 const CAMERAS_PATH = path.join(__dirname, 'config', 'cameras.json');
 
@@ -403,6 +404,13 @@ function runHidBridge() {
       }
     } catch (err) {
       console.error(`[ERROR] Gagal kirim ke ${currentCfg.server_url}/api/scan:`, err.message);
+      logWorkerEvent({
+        level: 'ERROR',
+        source: 'hid-bridge',
+        event_code: 'BRIDGE_SERVER_UNREACHABLE',
+        message: `Gagal kirim scan HID ke server: ${err.message}`,
+        context: { camId, serverUrl: currentCfg.server_url }
+      });
     }
   }
 
@@ -450,6 +458,13 @@ function runHidBridge() {
       if (worker === proc) worker = null;
       if (shuttingDown) return;
       console.warn(`[HIDBridge v10] Worker berhenti (code=${code}). Restart dalam 3 detik...`);
+      logWorkerEvent({
+        level: 'WARN',
+        source: 'hid-bridge',
+        event_code: 'HID_WORKER_EXIT',
+        message: `Worker PowerShell HID berhenti (code=${code}), restart otomatis.`,
+        context: { code }
+      });
       setTimeout(startWorker, 3000);
     });
   }

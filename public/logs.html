@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PackTrack — Log Sistem &amp; Analisa Error</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+      --border: #d0d5dd;
+      --text: #181d25;
+      --muted: #6b7280;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --critical: #7f1d1d;
+      --critical-bg: #fecaca;
+      --info: #1e40af;
+      --info-bg: #dbeafe;
+      --focus-ring: #2563eb;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .mono,
+    table,
+    .pill {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: ui-monospace, Consolas, "Courier New", monospace;
+    }
+
+    .top {
+      background: #111827;
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .top h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .pill {
+      font-size: 11.5px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      padding: 3px 8px;
+      border-radius: 4px;
+      color: #e5e7eb;
+    }
+
+    .top-links {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .top-links a {
+      color: #93c5fd;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .top-links a:hover {
+      text-decoration: underline;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 14px 16px 36px;
+    }
+
+    .banner {
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+    }
+
+    .banner-warn {
+      background: var(--warn-bg);
+      border: 1px solid #f59e0b;
+      color: #78350f;
+    }
+
+    .banner-error {
+      background: var(--danger-bg);
+      border: 1px solid #ef4444;
+      color: #7f1d1d;
+    }
+
+    /* Lock Screen */
+    .lock-wrap {
+      max-width: 420px;
+      margin: 60px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+
+    .lock-wrap h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+
+    .lock-wrap p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 12.8px;
+    }
+
+    /* Summary Grid */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 14px;
+    }
+
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .stat-val {
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-critical .stat-val { color: var(--critical); }
+    .stat-error .stat-val { color: var(--danger); }
+    .stat-warn .stat-val { color: var(--warn); }
+    .stat-open .stat-val { color: var(--primary); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .card-header {
+      background: var(--surface-alt);
+      border-bottom: 1px solid #e5e7eb;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-weight: 600;
+    }
+
+    .health-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      align-items: center;
+    }
+
+    .health-chip {
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #9ca3af;
+    }
+
+    .dot-ok { background: #16a34a; }
+    .dot-warn { background: #d97706; }
+
+    /* Filters */
+    .filters {
+      padding: 12px 14px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      border-bottom: 1px solid #e5e7eb;
+      background: #fcfcfd;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input[type="text"],
+    input[type="password"],
+    select,
+    textarea {
+      font-family: inherit;
+      font-size: 12.8px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fff;
+      color: var(--text);
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #f3f4f6;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #991b1b;
+    }
+
+    .btn-sm {
+      padding: 4px 9px;
+      font-size: 11.8px;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid #e5e7eb;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      cursor: pointer;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .lvl-CRITICAL { background: var(--critical-bg); color: var(--critical); border: 1px solid #f87171; }
+    .lvl-ERROR { background: var(--danger-bg); color: var(--danger); border: 1px solid #fca5a5; }
+    .lvl-WARN { background: var(--warn-bg); color: var(--warn); border: 1px solid #fcd34d; }
+    .lvl-INFO { background: var(--info-bg); color: var(--info); border: 1px solid #93c5fd; }
+
+    .st-open { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .st-resolved { background: var(--success-bg); color: var(--success); border: 1px solid #86efac; }
+    .st-ignored { background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; }
+
+    .msg-cell {
+      max-width: 480px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      padding: 36px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--surface-alt);
+      border-top: 1px solid #e5e7eb;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border-radius: 8px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 12px 16px;
+      background: #111827;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-foot {
+      padding: 10px 16px;
+      background: var(--surface-alt);
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .code-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 5px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11.8px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+    }
+
+    .hint-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      padding: 10px 12px;
+      border-radius: 5px;
+      font-size: 12.5px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #111827;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+      display: none;
+      z-index: 100;
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    @media (max-width: 900px) {
+      .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="top">
+    <h1>PackTrack — Log Sistem &amp; Analisa Error</h1>
+    <span class="pill mono" id="verPill">Memuat...</span>
+    <span class="pill" id="authBadge">Terkunci</span>
+    <nav class="top-links" aria-label="Navigasi Halaman">
+      <a href="/admin.html">&larr; Kembali ke Admin</a>
+      <a href="/display.html" target="_blank">Layar TV</a>
+      <a href="/scanner.html" target="_blank">Scanner Meja</a>
+      <button type="button" class="btn btn-sm" id="logoutBtn" style="display:none;">Kunci Sesi</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Lock Screen (ditampilkan jika butuh PIN Admin) -->
+    <section id="authLockCard" class="lock-wrap" style="display:none;" aria-label="Kunci Akses Log">
+      <h2>Akses Terbatas — PIN Admin Diperlukan</h2>
+      <p>Halaman log sistem berisi detail teknis dan riwayat error aplikasi. Masukkan PIN Admin untuk melanjutkan.</p>
+      <form id="authForm">
+        <div class="field" style="margin-bottom:12px;">
+          <label for="pinInput">PIN Admin</label>
+          <input type="password" id="pinInput" autocomplete="current-password" placeholder="Masukkan PIN Admin..." required>
+        </div>
+        <div id="authErrorMsg" class="banner banner-error" style="display:none; margin-bottom:12px;"></div>
+        <button type="submit" class="btn btn-primary" id="authSubmitBtn" style="width:100%; justify-content:center;">Buka Halaman Log</button>
+      </form>
+    </section>
+
+    <!-- Main Dashboard (tersembunyi sampai terautentikasi) -->
+    <section id="logsDashboard" style="display:none;">
+      <div id="noPinBanner" class="banner banner-warn" style="display:none;">
+        <div>
+          <strong>Peringatan Keamanan:</strong> PIN Admin belum diatur. Saat ini siapa saja di jaringan lokal dapat membuka halaman log ini.
+        </div>
+        <a href="/admin.html" class="btn btn-sm">Atur PIN di Admin</a>
+      </div>
+
+      <div id="errorBanner" class="banner banner-error" style="display:none;">
+        <span id="errorBannerText">Gagal memuat log sistem.</span>
+        <button type="button" class="btn btn-sm" id="retryLoadBtn">Coba Lagi</button>
+      </div>
+
+      <!-- Summary Cards -->
+      <div class="summary-grid">
+        <div class="stat-card stat-critical">
+          <div class="stat-label">Kritis (24 Jam)</div>
+          <div class="stat-val" id="statCritical">-</div>
+        </div>
+        <div class="stat-card stat-error">
+          <div class="stat-label">Error (24 Jam)</div>
+          <div class="stat-val" id="statError">-</div>
+        </div>
+        <div class="stat-card stat-warn">
+          <div class="stat-label">Warning (24 Jam)</div>
+          <div class="stat-val" id="statWarn">-</div>
+        </div>
+        <div class="stat-card stat-open">
+          <div class="stat-label">Masalah Belum Ditangani</div>
+          <div class="stat-val" id="statOpen">-</div>
+        </div>
+      </div>
+
+      <!-- Module Health -->
+      <div class="card">
+        <div class="health-bar" id="healthBar">
+          <strong style="font-size:12px; color:var(--muted);">Aktivitas Modul:</strong>
+          <span class="pill" style="background:#f3f4f6; color:#374151; border-color:#d1d5db;">Memuat...</span>
+        </div>
+      </div>
+
+      <!-- Logs Table & Filters -->
+      <div class="card">
+        <div class="card-header">
+          <span>Riwayat Log &amp; Error (<span id="totalCountLabel">0</span> entri)</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <label style="font-size:12px; font-weight:normal; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" id="autoRefreshChk" checked> Auto-refresh 15d
+            </label>
+            <button type="button" class="btn btn-sm" id="refreshBtn">Refresh</button>
+            <button type="button" class="btn btn-sm" id="resolveAllBtn">Tandai Semua Selesai</button>
+            <button type="button" class="btn btn-sm" id="exportJsonBtn">Export JSON</button>
+            <button type="button" class="btn btn-sm" id="exportCsvBtn">Export CSV</button>
+            <button type="button" class="btn btn-sm btn-danger" id="clearResolvedBtn">Hapus Log Selesai</button>
+          </div>
+        </div>
+
+        <div class="filters">
+          <div class="field" style="flex:1; min-width:190px;">
+            <label for="fQuery">Cari Kata Kunci / Kode / Resi</label>
+            <input type="text" id="fQuery" placeholder="Contoh: RTSP, cam-1, FFmpeg, resi...">
+          </div>
+          <div class="field">
+            <label for="fLevel">Level</label>
+            <select id="fLevel">
+              <option value="ALL">Semua Level</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="ERROR">ERROR</option>
+              <option value="WARN">WARN</option>
+              <option value="INFO">INFO</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fSource">Modul / Sumber</label>
+            <select id="fSource">
+              <option value="ALL">Semua Modul</option>
+              <option value="server">server</option>
+              <option value="recorder">recorder</option>
+              <option value="cleanup">cleanup</option>
+              <option value="hid-bridge">hid-bridge</option>
+              <option value="serial-bridge">serial-bridge</option>
+              <option value="scanner-ui">scanner-ui</option>
+              <option value="display-ui">display-ui</option>
+              <option value="admin-ui">admin-ui</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fStatus">Status</label>
+            <select id="fStatus">
+              <option value="ALL">Semua Status</option>
+              <option value="open">Open (Belum Ditangani)</option>
+              <option value="resolved">Resolved (Selesai)</option>
+              <option value="ignored">Ignored</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fRange">Rentang Waktu</label>
+            <select id="fRange">
+              <option value="1h">1 Jam Terakhir</option>
+              <option value="24h" selected>24 Jam Terakhir</option>
+              <option value="7d">7 Hari Terakhir</option>
+              <option value="all">Semua Waktu</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" id="applyFilterBtn">Terapkan</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu (WIB)</th>
+                <th>Level</th>
+                <th>Modul</th>
+                <th>Kode</th>
+                <th>Ringkasan Masalah</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="logsTbody">
+              <tr>
+                <td colspan="7" class="empty-state">Memuat data log...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination">
+          <span id="pageInfo">Menampilkan 0 data</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-sm" id="prevPageBtn" disabled>&larr; Sebelumnya</button>
+            <button type="button" class="btn btn-sm" id="nextPageBtn" disabled>Berikutnya &rarr;</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Detail & Tindak Lanjut Modal -->
+  <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong id="modalTitle">Detail Kejadian</strong>
+          <span class="pill mono" id="modalIdPill" style="margin-left:8px;">#0</span>
+        </div>
+        <button type="button" class="btn btn-sm" id="closeModalBtn" aria-label="Tutup">&times; Tutup</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" id="modalBadges"></div>
+        <div>
+          <div style="font-size:11.5px; color:var(--muted); font-weight:600; margin-bottom:4px;">Pesan Error / Kejadian</div>
+          <div id="modalMessage" style="font-weight:600; font-size:13.5px; word-break:break-word;"></div>
+        </div>
+        <div class="hint-box" id="modalHintBox">
+          <strong>Saran Langkah Selanjutnya:</strong>
+          <div id="modalHintText" style="margin-top:4px;"></div>
+        </div>
+        <div id="modalContextWrap">
+          <div style="font-size:11.5px; color:var(--muted); font-weight:600; margin-bottom:4px;">Konteks Teknis</div>
+          <pre class="code-box" id="modalContext"></pre>
+        </div>
+        <div id="modalStackWrap" style="display:none;">
+          <div style="font-size:11.5px; color:var(--muted); font-weight:600; margin-bottom:4px;">Stack Trace</div>
+          <pre class="code-box" id="modalStack"></pre>
+        </div>
+        <hr style="border:none; border-top:1px solid #e5e7eb; width:100%; margin:4px 0;">
+        <div style="display:grid; grid-template-columns: 180px 1fr; gap:10px; align-items:start;">
+          <div class="field">
+            <label for="modalStatusSelect">Status Penanganan</label>
+            <select id="modalStatusSelect">
+              <option value="open">Open (Belum Selesai)</option>
+              <option value="resolved">Resolved (Sudah Ditangani)</option>
+              <option value="ignored">Ignored (Abaikan)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="modalNoteInput">Catatan Tindak Lanjut</label>
+            <input type="text" id="modalNoteInput" placeholder="Contoh: Sudah cek kabel LAN kamera 2 & restart recorder...">
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="copyDetailBtn">Salin Detail untuk Analisa</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn" id="modalCancelBtn">Batal</button>
+          <button type="button" class="btn btn-primary" id="saveStatusBtn">Simpan Status</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const PAGE_SIZE = 100;
+    let currentOffset = 0;
+    let lastTotal = 0;
+    let currentItems = [];
+    let activeItem = null;
+    let autoRefreshTimer = null;
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fmtTimeWib(ms) {
+      if (!ms) return '-';
+      const d = new Date(Number(ms));
+      const p = (n, len = 2) => String(n).padStart(len, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+    }
+
+    function fmtRelative(ms) {
+      if (!ms) return 'Belum ada';
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diffSec < 60) return `${diffSec}d lalu`;
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m lalu`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}j lalu`;
+      return `${Math.floor(diffSec / 86400)}h lalu`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    function getLevelIcon(level) {
+      if (level === 'CRITICAL') return '!!';
+      if (level === 'ERROR') return 'X';
+      if (level === 'WARN') return '!';
+      return 'i';
+    }
+
+    function getTroubleshootingHint(item) {
+      const code = String(item.event_code || '').toUpperCase();
+      const src = String(item.source || '').toLowerCase();
+      const msg = String(item.message || '').toLowerCase();
+
+      if (code.includes('RTSP') || msg.includes('rtsp') || src === 'recorder') {
+        return 'Periksa koneksi LAN/switch ke IP kamera, pastikan kamera menyala, dan uji URL RTSP di tab Kamera pada Admin.';
+      }
+      if (code.includes('DISK') || msg.includes('disk') || msg.includes('space')) {
+        return 'Kapasitas penyimpanan hampir penuh atau penuh. Cek pengaturan max_usage_pct di tab Storage & pastikan service cleanup berjalan.';
+      }
+      if (code.includes('EXPORT') || msg.includes('ffmpeg')) {
+        return 'Gagal memotong/encode video MP4. Pastikan rekaman .mkv pada rentang waktu tersebut tersedia dan ffmpeg.exe tidak terblokir antivirus.';
+      }
+      if (src === 'hid-bridge' || src === 'serial-bridge') {
+        return 'Periksa kabel USB / dongle 2.4G / port COM scanner barcode. Pastikan tidak ada aplikasi lain yang mengunci port COM yang sama.';
+      }
+      if (code.includes('AUTH')) {
+        return 'Terjadi percobaan PIN Admin gagal berulang kali. Pastikan operator tidak salah memasukkan PIN atau cek perangkat di jaringan lokal.';
+      }
+      if (src.endsWith('-ui')) {
+        return 'Error terjadi di browser operator/TV. Catat browser & halaman yang dibuka, lalu refresh halaman (Ctrl+F5) jika tampilan macet.';
+      }
+      return 'Periksa pesan error & konteks teknis di bawah. Jika error berulang, salin detail ini untuk analisa teknis lebih lanjut.';
+    }
+
+    function buildFilterParams() {
+      const params = new URLSearchParams();
+      const q = document.getElementById('fQuery').value.trim();
+      const level = document.getElementById('fLevel').value;
+      const source = document.getElementById('fSource').value;
+      const status = document.getElementById('fStatus').value;
+      const range = document.getElementById('fRange').value;
+
+      if (q) params.set('q', q);
+      if (level !== 'ALL') params.set('level', level);
+      if (source !== 'ALL') params.set('source', source);
+      if (status !== 'ALL') params.set('status', status);
+
+      const now = Date.now();
+      if (range === '1h') params.set('from_ms', String(now - 3600 * 1000));
+      else if (range === '24h') params.set('from_ms', String(now - 24 * 3600 * 1000));
+      else if (range === '7d') params.set('from_ms', String(now - 7 * 24 * 3600 * 1000));
+
+      params.set('limit', String(PAGE_SIZE));
+      params.set('offset', String(currentOffset));
+      return params;
+    }
+
+    async function checkAuthAndInit() {
+      try {
+        const verRes = await fetch('/api/version');
+        if (verRes.ok) {
+          const v = await verRes.json();
+          document.getElementById('verPill').textContent = `${v.version} (${v.dbEngine})`;
+        }
+      } catch { }
+
+      try {
+        const authRes = await fetch('/api/auth/status');
+        const auth = await authRes.json();
+        if (!auth.unlocked) {
+          showLockScreen();
+          return;
+        }
+        showDashboard(auth.pinEnabled);
+      } catch (err) {
+        showLockScreen('Gagal menghubungi server: ' + err.message);
+      }
+    }
+
+    function showLockScreen(errMsg) {
+      document.getElementById('logsDashboard').style.display = 'none';
+      document.getElementById('authLockCard').style.display = 'block';
+      document.getElementById('logoutBtn').style.display = 'none';
+      document.getElementById('authBadge').textContent = 'Terkunci';
+      if (errMsg) {
+        const errEl = document.getElementById('authErrorMsg');
+        errEl.textContent = errMsg;
+        errEl.style.display = 'block';
+      }
+      document.getElementById('pinInput').focus();
+    }
+
+    function showDashboard(pinEnabled) {
+      document.getElementById('authLockCard').style.display = 'none';
+      document.getElementById('logsDashboard').style.display = 'block';
+      document.getElementById('noPinBanner').style.display = pinEnabled ? 'none' : 'flex';
+      document.getElementById('logoutBtn').style.display = pinEnabled ? 'inline-flex' : 'none';
+      document.getElementById('authBadge').textContent = pinEnabled ? 'Admin Terverifikasi' : 'Tanpa PIN';
+      loadLogs();
+      setupAutoRefresh();
+    }
+
+    async function loadLogs() {
+      const tbody = document.getElementById('logsTbody');
+      const errBanner = document.getElementById('errorBanner');
+      errBanner.style.display = 'none';
+
+      try {
+        const params = buildFilterParams();
+        const res = await fetch('/api/logs?' + params.toString());
+        if (res.status === 401) {
+          showLockScreen();
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Gagal memuat data log');
+        }
+
+        currentItems = data.items || [];
+        lastTotal = Number(data.total || 0);
+        renderSummary(data.summary || {});
+        renderTable(currentItems, lastTotal);
+      } catch (err) {
+        document.getElementById('errorBannerText').textContent = 'Gagal memuat log: ' + err.message;
+        errBanner.style.display = 'flex';
+        if (!currentItems.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak dapat memuat data log. Klik "Coba Lagi".</td></tr>';
+        }
+      }
+    }
+
+    function renderSummary(s) {
+      document.getElementById('statCritical').textContent = Number(s.critical24h || 0);
+      document.getElementById('statError').textContent = Number(s.error24h || 0);
+      document.getElementById('statWarn').textContent = Number(s.warn24h || 0);
+      document.getElementById('statOpen').textContent = Number(s.openIssues || 0);
+
+      const healthBar = document.getElementById('healthBar');
+      const known = ['server', 'recorder', 'cleanup', 'hid-bridge', 'serial-bridge'];
+      const map = new Map((s.latestPerSource || []).map(x => [x.source, x.last_ms]));
+      let html = '<strong style="font-size:12px; color:var(--muted);">Aktivitas Terakhir Modul:</strong>';
+      for (const mod of known) {
+        const ms = map.get(mod);
+        const dotClass = ms ? 'dot dot-ok' : 'dot';
+        html += `<span class="health-chip"><span class="${dotClass}"></span><strong>${esc(mod)}</strong> <span style="color:var(--muted);">${esc(fmtRelative(ms))}</span></span>`;
+      }
+      healthBar.innerHTML = html;
+    }
+
+    function renderTable(items, total) {
+      document.getElementById('totalCountLabel').textContent = total;
+      const tbody = document.getElementById('logsTbody');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak ada log yang cocok dengan filter saat ini.</td></tr>';
+        updatePagination(0, total);
+        return;
+      }
+
+      tbody.innerHTML = items.map((item, idx) => {
+        const stClass = item.status === 'resolved' ? 'st-resolved' : (item.status === 'ignored' ? 'st-ignored' : 'st-open');
+        const stLabel = item.status === 'resolved' ? 'Selesai' : (item.status === 'ignored' ? 'Diabaikan' : 'Open');
+        return `
+          <tr data-idx="${idx}">
+            <td class="mono" style="white-space:nowrap;">${esc(fmtTimeWib(item.timestamp_ms))}</td>
+            <td><span class="badge lvl-${esc(item.level)}">[${esc(getLevelIcon(item.level))}] ${esc(item.level)}</span></td>
+            <td class="mono">${esc(item.source)}</td>
+            <td class="mono">${esc(item.event_code)}</td>
+            <td class="msg-cell" title="${esc(item.message)}">${esc(item.message)}</td>
+            <td><span class="badge ${stClass}">${esc(stLabel)}</span></td>
+            <td><button type="button" class="btn btn-sm open-detail-btn" data-idx="${idx}">Detail</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      updatePagination(items.length, total);
+    }
+
+    function updatePagination(shown, total) {
+      const start = total === 0 ? 0 : currentOffset + 1;
+      const end = currentOffset + shown;
+      document.getElementById('pageInfo').textContent = `Menampilkan ${start}-${end} dari ${total} entri`;
+      document.getElementById('prevPageBtn').disabled = currentOffset <= 0;
+      document.getElementById('nextPageBtn').disabled = (currentOffset + PAGE_SIZE) >= total;
+    }
+
+    function openDetailModal(idx) {
+      const item = currentItems[idx];
+      if (!item) return;
+      activeItem = item;
+      document.getElementById('modalIdPill').textContent = `#${item.id}`;
+      document.getElementById('modalTitle').textContent = `${item.source} — ${item.event_code}`;
+      document.getElementById('modalBadges').innerHTML = `
+        <span class="badge lvl-${esc(item.level)}">[${esc(getLevelIcon(item.level))}] ${esc(item.level)}</span>
+        <span class="pill mono">${esc(fmtTimeWib(item.timestamp_ms))} WIB</span>
+        <span class="pill mono">${esc(item.source)}</span>
+      `;
+      document.getElementById('modalMessage').textContent = item.message || '-';
+      document.getElementById('modalHintText').textContent = getTroubleshootingHint(item);
+
+      let ctxText = item.context || '-';
+      try {
+        if (item.context) ctxText = JSON.stringify(JSON.parse(item.context), null, 2);
+      } catch { }
+      document.getElementById('modalContext').textContent = ctxText;
+
+      const stackWrap = document.getElementById('modalStackWrap');
+      if (item.stack_trace) {
+        stackWrap.style.display = 'block';
+        document.getElementById('modalStack').textContent = item.stack_trace;
+      } else {
+        stackWrap.style.display = 'none';
+      }
+
+      document.getElementById('modalStatusSelect').value = item.status || 'open';
+      document.getElementById('modalNoteInput').value = item.resolution_note || '';
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.remove('open');
+      activeItem = null;
+    }
+
+    function setupAutoRefresh() {
+      clearInterval(autoRefreshTimer);
+      if (document.getElementById('autoRefreshChk').checked) {
+        autoRefreshTimer = setInterval(() => {
+          if (document.getElementById('logsDashboard').style.display !== 'none' && !document.getElementById('detailModal').classList.contains('open')) {
+            loadLogs();
+          }
+        }, 15000);
+      }
+    }
+
+    // Event Listeners
+    document.getElementById('authForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('authSubmitBtn');
+      const errEl = document.getElementById('authErrorMsg');
+      const pin = document.getElementById('pinInput').value.trim();
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/auth/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'PIN salah');
+        }
+        document.getElementById('pinInput').value = '';
+        showDashboard(true);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      clearInterval(autoRefreshTimer);
+      showLockScreen();
+    });
+
+    document.getElementById('applyFilterBtn').addEventListener('click', () => {
+      currentOffset = 0;
+      loadLogs();
+    });
+
+    document.getElementById('fQuery').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        currentOffset = 0;
+        loadLogs();
+      }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', loadLogs);
+    document.getElementById('retryLoadBtn').addEventListener('click', loadLogs);
+    document.getElementById('autoRefreshChk').addEventListener('change', setupAutoRefresh);
+
+    document.getElementById('prevPageBtn').addEventListener('click', () => {
+      currentOffset = Math.max(0, currentOffset - PAGE_SIZE);
+      loadLogs();
+    });
+
+    document.getElementById('nextPageBtn').addEventListener('click', () => {
+      if (currentOffset + PAGE_SIZE < lastTotal) {
+        currentOffset += PAGE_SIZE;
+        loadLogs();
+      }
+    });
+
+    document.getElementById('logsTbody').addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-idx]');
+      if (!tr) return;
+      openDetailModal(Number(tr.dataset.idx));
+    });
+
+    document.getElementById('closeModalBtn').addEventListener('click', closeDetailModal);
+    document.getElementById('modalCancelBtn').addEventListener('click', closeDetailModal);
+    document.getElementById('detailModal').addEventListener('click', (e) => {
+      if (e.target.id === 'detailModal') closeDetailModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('detailModal').classList.contains('open')) {
+        closeDetailModal();
+      }
+    });
+
+    document.getElementById('saveStatusBtn').addEventListener('click', async () => {
+      if (!activeItem) return;
+      const btn = document.getElementById('saveStatusBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/logs/${activeItem.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: document.getElementById('modalStatusSelect').value,
+            resolution_note: document.getElementById('modalNoteInput').value.trim()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan status');
+        showToast('Status log berhasil diperbarui.');
+        closeDetailModal();
+        loadLogs();
+      } catch (err) {
+        showToast('Error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('copyDetailBtn').addEventListener('click', async () => {
+      if (!activeItem) return;
+      const report = [
+        `[PackTrack Log #${activeItem.id}]`,
+        `Waktu: ${fmtTimeWib(activeItem.timestamp_ms)} WIB`,
+        `Level: ${activeItem.level}`,
+        `Modul: ${activeItem.source}`,
+        `Kode: ${activeItem.event_code}`,
+        `Status: ${activeItem.status}`,
+        `Pesan: ${activeItem.message}`,
+        `Konteks: ${activeItem.context || '-'}`,
+        activeItem.stack_trace ? `Stack:\n${activeItem.stack_trace}` : ''
+      ].filter(Boolean).join('\n');
+      try {
+        await navigator.clipboard.writeText(report);
+        showToast('Detail log disalin ke clipboard.');
+      } catch {
+        showToast('Gagal menyalin otomatis. Silakan salin manual.');
+      }
+    });
+
+    document.getElementById('resolveAllBtn').addEventListener('click', async () => {
+      if (!confirm('Tandai semua log berstatus Open sebagai Selesai (Resolved)?')) return;
+      const res = await fetch('/api/logs/resolve-bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resolution_note: 'Ditandai selesai massal dari halaman Log' })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast(`${data.changed} log ditandai selesai.`);
+        loadLogs();
+      }
+    });
+
+    document.getElementById('clearResolvedBtn').addEventListener('click', async () => {
+      if (!confirm('Hapus semua log yang sudah berstatus Resolved / Ignored? Log Open tetap dipertahankan.')) return;
+      const res = await fetch('/api/logs/clear?only_resolved=true', { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast(`${data.deleted} log selesai berhasil dihapus.`);
+        currentOffset = 0;
+        loadLogs();
+      }
+    });
+
+    async function exportLogs(format) {
+      const params = buildFilterParams();
+      params.set('format', format);
+      const res = await fetch('/api/logs/export?' + params.toString());
+      if (!res.ok) {
+        showToast('Gagal export log.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `packtrack-logs.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Export ${format.toUpperCase()} selesai.`);
+    }
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => exportLogs('json'));
+    document.getElementById('exportCsvBtn').addEventListener('click', () => exportLogs('csv'));
+
+    checkAuthAndInit();
+  </script>
+</body>
+
+</html>

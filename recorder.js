@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
 const { evaluateRecordingState, resolveRecordSource, maskRtspUrl } = require('./shared-logic');
+const { logWorkerEvent } = require('./logger');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const DEFAULT_RECORD_ROOT = './records';
@@ -122,6 +123,13 @@ function startCamera(cam, recordRoot, segSec, mySig) {
   const freeMb = getFreeSpaceMb(recordRoot);
   if (freeMb !== null && freeMb < 200) {
     console.warn(`[${cam.id}] PERINGATAN: Ruang disk tersisa ${freeMb.toFixed(0)} MB (< 200 MB). Menunda rekaman 30 detik menunggu cleanup...`);
+    logWorkerEvent({
+      level: 'CRITICAL',
+      source: 'recorder',
+      event_code: 'RECORDER_DISK_LOW',
+      message: `Ruang disk tersisa ${freeMb.toFixed(0)} MB (< 200 MB) pada ${cam.id}, rekaman ditunda.`,
+      context: { camId: cam.id, freeMb: Math.round(freeMb) }
+    });
     setTimeout(() => startCamera(cam, recordRoot, segSec, mySig), 30000);
     return;
   }
@@ -130,6 +138,14 @@ function startCamera(cam, recordRoot, segSec, mySig) {
     fs.mkdirSync(camDir, { recursive: true });
   } catch (err) {
     console.error(`[${cam.id}] Gagal buat folder ${camDir}:`, err.message);
+    logWorkerEvent({
+      level: 'ERROR',
+      source: 'recorder',
+      event_code: 'RECORDER_MKDIR_FAIL',
+      message: `Gagal buat folder rekaman ${cam.id}: ${err.message}`,
+      context: { camId: cam.id, camDir },
+      stack: err.stack || ''
+    });
     setTimeout(() => startCamera(cam, recordRoot, segSec, mySig), 15000);
     return;
   }
@@ -187,6 +203,13 @@ function startCamera(cam, recordRoot, segSec, mySig) {
 
     if (authFailed) {
       console.error(`[${cam.id}] DIHENTIKAN: Autentikasi RTSP ditolak (401 Unauthorized). Tidak akan reconnect otomatis agar kamera tidak ter-lock! Perbaiki user/password RTSP di Admin -> Pengaturan Kamera.`);
+      logWorkerEvent({
+        level: 'CRITICAL',
+        source: 'recorder',
+        event_code: 'RTSP_AUTH_401',
+        message: `Kamera ${cam.id} dihentikan: autentikasi RTSP ditolak (401 Unauthorized).`,
+        context: { camId: cam.id, meja: cam.meja }
+      });
       return;
     }
 
@@ -196,11 +219,28 @@ function startCamera(cam, recordRoot, segSec, mySig) {
     const delayMs = prevFails <= 1 ? 5000 : prevFails === 2 ? 15000 : 30000;
 
     console.warn(`[${cam.id}] Terputus (code=${code}). Reconnect dalam ${delayMs / 1000} detik...`);
+    if (prevFails === 1 || prevFails % 5 === 0) {
+      logWorkerEvent({
+        level: prevFails >= 5 ? 'ERROR' : 'WARN',
+        source: 'recorder',
+        event_code: 'RTSP_DISCONNECT',
+        message: `Rekaman ${cam.id} terputus (code=${code}, gagal beruntun=${prevFails}x).`,
+        context: { camId: cam.id, code, failCount: prevFails, ranSec: Math.round(ranMs / 1000) }
+      });
+    }
     setTimeout(() => startCamera(cam, recordRoot, segSec, mySig), delayMs);
   });
 
   proc.on('error', err => {
     console.error(`[${cam.id}] Gagal jalankan FFmpeg:`, err.message);
+    logWorkerEvent({
+      level: 'ERROR',
+      source: 'recorder',
+      event_code: 'RECORDER_SPAWN_FAIL',
+      message: `Gagal jalankan FFmpeg untuk ${cam.id}: ${err.message}`,
+      context: { camId: cam.id },
+      stack: err.stack || ''
+    });
   });
 }
 

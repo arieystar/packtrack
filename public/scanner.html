@@ -230,6 +230,36 @@
     loadPrefs();
     refreshStatus();
     setInterval(refreshStatus, 30000);
+
+    (function () {
+      let lastSent = 0;
+      function sendClientLog(msg, stack, code) {
+        const now = Date.now();
+        if (now - lastSent < 3000) return;
+        lastSent = now;
+        try {
+          fetch('/api/logs/client', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source: 'scanner-ui',
+              level: 'ERROR',
+              event_code: code || 'CLIENT_JS_ERROR',
+              message: String(msg || 'Unknown JS Error'),
+              stack: String(stack || ''),
+              url: location.pathname
+            })
+          }).catch(() => {});
+        } catch {}
+      }
+      window.addEventListener('error', (e) => {
+        sendClientLog(e.message || 'Uncaught error', e.error && e.error.stack ? e.error.stack : `${e.filename}:${e.lineno}`, 'CLIENT_JS_ERROR');
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        const r = e.reason;
+        sendClientLog(r && r.message ? r.message : String(r), r && r.stack ? r.stack : '', 'CLIENT_PROMISE_REJECTION');
+      });
+    })();
   </script>
 </body>
 </html>

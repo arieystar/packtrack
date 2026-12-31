@@ -5,6 +5,14 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { getLocalSubnets, discoverCameras } = require('./camera-discovery');
 
+const {
+  LOGS_DIR,
+  WORKER_LOG_PATH,
+  CRITICAL_LOG_PATH,
+  maskSensitiveData,
+  buildLogEntry,
+  rotateIfNeeded
+} = require('./logger');
 const { APP_VERSION, BASE_VERSION, BUILD_CODE } = require('./version');
 const {
   writeFileAtomic,
@@ -93,6 +101,22 @@ function createStore(dataDir) {
       );
       CREATE INDEX IF NOT EXISTS idx_scans_resi ON scans(resi);
       CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(scan_time_ms DESC);
+      CREATE TABLE IF NOT EXISTS system_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp_ms INTEGER NOT NULL,
+        level TEXT NOT NULL,
+        source TEXT NOT NULL,
+        event_code TEXT DEFAULT 'GENERAL',
+        message TEXT NOT NULL,
+        context TEXT DEFAULT '',
+        stack_trace TEXT DEFAULT '',
+        status TEXT DEFAULT 'open',
+        resolution_note TEXT DEFAULT '',
+        resolved_at_ms INTEGER DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_logs_time ON system_logs(timestamp_ms DESC);
+      CREATE INDEX IF NOT EXISTS idx_logs_level_status ON system_logs(level, status);
+      CREATE INDEX IF NOT EXISTS idx_logs_source ON system_logs(source);
     `);
     try {
       const cols = db.prepare('PRAGMA table_info(scans)').all();
@@ -165,6 +189,93 @@ function createStore(dataDir) {
       backupTo(destFile) {
         const safeDest = String(destFile).replace(/'/g, "''");
         db.exec(`VACUUM INTO '${safeDest}'`);
+      },
+      insertLog(entry) {
+        const info = db.prepare(
+          'INSERT INTO system_logs (timestamp_ms, level, source, event_code, message, context, stack_trace, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        ).run(
+          Number(entry.timestamp_ms || Date.now()),
+          String(entry.level || 'INFO'),
+          String(entry.source || 'system'),
+          String(entry.event_code || 'GENERAL'),
+          String(entry.message || ''),
+          String(entry.context || ''),
+          String(entry.stack_trace || ''),
+          'open'
+        );
+        return Number(info.lastInsertRowid);
+      },
+      queryLogs({ q, level, source, status, fromMs, toMs, limit = 150, offset = 0 }) {
+        const where = [];
+        const params = [];
+        if (q) {
+          where.push('(message LIKE ? OR event_code LIKE ? OR source LIKE ? OR context LIKE ? OR resolution_note LIKE ?)');
+          const pat = `%${q}%`;
+          params.push(pat, pat, pat, pat, pat);
+        }
+        if (level && level !== 'ALL') { where.push('level = ?'); params.push(level); }
+        if (source && source !== 'ALL') { where.push('source = ?'); params.push(source); }
+        if (status && status !== 'ALL') { where.push('status = ?'); params.push(status); }
+        if (Number.isFinite(fromMs)) { where.push('timestamp_ms >= ?'); params.push(fromMs); }
+        if (Number.isFinite(toMs)) { where.push('timestamp_ms <= ?'); params.push(toMs); }
+        const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+        const total = Number(db.prepare(`SELECT COUNT(*) AS c FROM system_logs ${whereSql}`).get(...params).c);
+        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 150));
+        const safeOffset = Math.max(0, Number(offset) || 0);
+        const items = db.prepare(`SELECT * FROM system_logs ${whereSql} ORDER BY timestamp_ms DESC, id DESC LIMIT ? OFFSET ?`).all(...params, safeLimit, safeOffset);
+        return { items, total };
+      },
+      getLogSummary(nowMs = Date.now()) {
+        const since24h = nowMs - 24 * 60 * 60 * 1000;
+        const rows24 = db.prepare('SELECT level, COUNT(*) AS c FROM system_logs WHERE timestamp_ms >= ? GROUP BY level').all(since24h);
+        const counts = { CRITICAL: 0, ERROR: 0, WARN: 0, INFO: 0 };
+        for (const r of rows24) counts[r.level] = Number(r.c);
+        const openRow = db.prepare("SELECT COUNT(*) AS c FROM system_logs WHERE status = 'open' AND level IN ('CRITICAL', 'ERROR', 'WARN')").get();
+        const totalRow = db.prepare('SELECT COUNT(*) AS c FROM system_logs').get();
+        const latestPerSource = db.prepare('SELECT source, MAX(timestamp_ms) AS last_ms FROM system_logs GROUP BY source').all();
+        return {
+          critical24h: counts.CRITICAL,
+          error24h: counts.ERROR,
+          warn24h: counts.WARN,
+          info24h: counts.INFO,
+          openIssues: Number(openRow ? openRow.c : 0),
+          totalLogs: Number(totalRow ? totalRow.c : 0),
+          latestPerSource
+        };
+      },
+      updateLogStatus(id, status, resolutionNote) {
+        const st = ['open', 'resolved', 'ignored'].includes(status) ? status : 'resolved';
+        const resolvedAt = st === 'open' ? 0 : Date.now();
+        const info = db.prepare('UPDATE system_logs SET status = ?, resolution_note = ?, resolved_at_ms = ? WHERE id = ?')
+          .run(st, String(resolutionNote || '').slice(0, 500), resolvedAt, Number(id));
+        return info.changes > 0;
+      },
+      resolveAllOpenLogs(resolutionNote) {
+        const resolvedAt = Date.now();
+        const info = db.prepare("UPDATE system_logs SET status = 'resolved', resolution_note = ?, resolved_at_ms = ? WHERE status = 'open'")
+          .run(String(resolutionNote || 'Ditandai selesai massal').slice(0, 500), resolvedAt);
+        return info.changes;
+      },
+      pruneOldLogs(maxRows = 10000, maxAgeDays = 30) {
+        const cutoff = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
+        db.prepare("DELETE FROM system_logs WHERE timestamp_ms < ? AND status != 'open'").run(cutoff);
+        const total = Number(db.prepare('SELECT COUNT(*) AS c FROM system_logs').get().c);
+        if (total > maxRows) {
+          const excess = total - maxRows;
+          db.prepare('DELETE FROM system_logs WHERE id IN (SELECT id FROM system_logs ORDER BY timestamp_ms ASC, id ASC LIMIT ?)').run(excess);
+        }
+      },
+      clearLogs({ onlyResolved = true, olderThanDays = 0 }) {
+        const where = [];
+        const params = [];
+        if (onlyResolved) where.push("status != 'open'");
+        if (olderThanDays > 0) {
+          where.push('timestamp_ms < ?');
+          params.push(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+        }
+        const sql = where.length ? `DELETE FROM system_logs WHERE ${where.join(' AND ')}` : 'DELETE FROM system_logs';
+        const info = db.prepare(sql).run(...params);
+        return info.changes;
       }
     };
   } catch (err) {
@@ -239,6 +350,112 @@ function createStore(dataDir) {
       },
       allScansForCsv() {
         return [...state.rows].sort((a, b) => b.scan_time_ms - a.scan_time_ms).slice(0, 5000);
+      },
+      insertLog(entry) {
+        const logPath = path.join(dataDir, 'packtrack_logs.json');
+        let logState = { nextId: 1, rows: [] };
+        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
+        const id = logState.nextId++;
+        logState.rows.push({
+          id,
+          timestamp_ms: Number(entry.timestamp_ms || Date.now()),
+          level: String(entry.level || 'INFO'),
+          source: String(entry.source || 'system'),
+          event_code: String(entry.event_code || 'GENERAL'),
+          message: String(entry.message || ''),
+          context: String(entry.context || ''),
+          stack_trace: String(entry.stack_trace || ''),
+          status: 'open',
+          resolution_note: '',
+          resolved_at_ms: 0
+        });
+        if (logState.rows.length > 5000) logState.rows = logState.rows.slice(-5000);
+        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        return id;
+      },
+      queryLogs({ q, level, source, status, fromMs, toMs, limit = 150, offset = 0 }) {
+        const logPath = path.join(dataDir, 'packtrack_logs.json');
+        let rows = [];
+        try { if (fs.existsSync(logPath)) rows = JSON.parse(fs.readFileSync(logPath, 'utf8')).rows || []; } catch { }
+        const ql = String(q || '').toLowerCase();
+        const filtered = rows.filter(r =>
+          (!ql || (r.message || '').toLowerCase().includes(ql) || (r.event_code || '').toLowerCase().includes(ql) || (r.source || '').toLowerCase().includes(ql) || (r.context || '').toLowerCase().includes(ql)) &&
+          (!level || level === 'ALL' || r.level === level) &&
+          (!source || source === 'ALL' || r.source === source) &&
+          (!status || status === 'ALL' || r.status === status) &&
+          (!Number.isFinite(fromMs) || r.timestamp_ms >= fromMs) &&
+          (!Number.isFinite(toMs) || r.timestamp_ms <= toMs)
+        ).sort((a, b) => b.timestamp_ms - a.timestamp_ms || b.id - a.id);
+        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 150));
+        const safeOffset = Math.max(0, Number(offset) || 0);
+        return { items: filtered.slice(safeOffset, safeOffset + safeLimit), total: filtered.length };
+      },
+      getLogSummary(nowMs = Date.now()) {
+        const logPath = path.join(dataDir, 'packtrack_logs.json');
+        let rows = [];
+        try { if (fs.existsSync(logPath)) rows = JSON.parse(fs.readFileSync(logPath, 'utf8')).rows || []; } catch { }
+        const since24h = nowMs - 24 * 60 * 60 * 1000;
+        const counts = { CRITICAL: 0, ERROR: 0, WARN: 0, INFO: 0 };
+        let openIssues = 0;
+        const srcMap = {};
+        for (const r of rows) {
+          if (r.timestamp_ms >= since24h && counts[r.level] !== undefined) counts[r.level]++;
+          if (r.status === 'open' && ['CRITICAL', 'ERROR', 'WARN'].includes(r.level)) openIssues++;
+          if (!srcMap[r.source] || r.timestamp_ms > srcMap[r.source]) srcMap[r.source] = r.timestamp_ms;
+        }
+        return {
+          critical24h: counts.CRITICAL,
+          error24h: counts.ERROR,
+          warn24h: counts.WARN,
+          info24h: counts.INFO,
+          openIssues,
+          totalLogs: rows.length,
+          latestPerSource: Object.entries(srcMap).map(([source, last_ms]) => ({ source, last_ms }))
+        };
+      },
+      updateLogStatus(id, status, resolutionNote) {
+        const logPath = path.join(dataDir, 'packtrack_logs.json');
+        let logState = { nextId: 1, rows: [] };
+        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
+        const item = logState.rows.find(r => r.id === Number(id));
+        if (!item) return false;
+        item.status = ['open', 'resolved', 'ignored'].includes(status) ? status : 'resolved';
+        item.resolution_note = String(resolutionNote || '').slice(0, 500);
+        item.resolved_at_ms = item.status === 'open' ? 0 : Date.now();
+        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        return true;
+      },
+      resolveAllOpenLogs(resolutionNote) {
+        const logPath = path.join(dataDir, 'packtrack_logs.json');
+        let logState = { nextId: 1, rows: [] };
+        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
+        let count = 0;
+        const now = Date.now();
+        for (const item of logState.rows) {
+          if (item.status === 'open') {
+            item.status = 'resolved';
+            item.resolution_note = String(resolutionNote || 'Ditandai selesai massal').slice(0, 500);
+            item.resolved_at_ms = now;
+            count++;
+          }
+        }
+        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        return count;
+      },
+      pruneOldLogs() { },
+      clearLogs({ onlyResolved = true, olderThanDays = 0 }) {
+        const logPath = path.join(dataDir, 'packtrack_logs.json');
+        let logState = { nextId: 1, rows: [] };
+        try { if (fs.existsSync(logPath)) logState = JSON.parse(fs.readFileSync(logPath, 'utf8')); } catch { }
+        const before = logState.rows.length;
+        const cutoff = olderThanDays > 0 ? Date.now() - olderThanDays * 24 * 60 * 60 * 1000 : 0;
+        logState.rows = logState.rows.filter(r => {
+          if (onlyResolved && r.status === 'open') return true;
+          if (cutoff > 0 && r.timestamp_ms >= cutoff) return true;
+          return false;
+        });
+        writeFileAtomic(logPath, JSON.stringify(logState, null, 2));
+        return before - logState.rows.length;
       }
     };
   }
@@ -701,6 +918,15 @@ app.post('/api/auth/verify', (req, res) => {
     ? { count: rec.count + 1, resetAt: rec.resetAt }
     : { count: 1, resetAt: now + 5 * 60 * 1000 };
   loginAttempts.set(ip, nextRec);
+  if (nextRec.count === 5) {
+    appLog({
+      level: 'WARN',
+      source: 'server',
+      event_code: 'AUTH_LOCKOUT',
+      message: `IP ${ip} terkunci 5 menit setelah 5x salah memasukkan PIN Admin.`,
+      context: { ip }
+    });
+  }
   res.status(401).json({ ok: false, error: 'PIN Admin salah.' });
 });
 
@@ -1587,6 +1813,13 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     try { ff.kill('SIGKILL'); } catch { }
     activeExports.delete(outPath);
     cleanupTempExportFiles();
+    appLog({
+      level: 'ERROR',
+      source: 'server',
+      event_code: 'EXPORT_TIMEOUT',
+      message: `Export FFmpeg melebihi batas waktu 120 detik (${outName}).`,
+      context: { recTarget, exportMode, outName }
+    });
     res.status(504).json({ ok: false, error: 'Export FFmpeg melebihi batas waktu (120 detik) dan dihentikan.' });
   }, 120000);
 
@@ -1597,6 +1830,14 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     cleanupTempExportFiles();
     if (responded) return;
     responded = true;
+    appLog({
+      level: 'ERROR',
+      source: 'server',
+      event_code: 'EXPORT_SPAWN_FAIL',
+      message: `Gagal menjalankan FFmpeg untuk export: ${err.message}`,
+      context: { recTarget, exportMode, outName },
+      stack: err.stack || ''
+    });
     res.status(500).json({ ok: false, error: 'Gagal menjalankan FFmpeg: ' + err.message });
   });
   ff.on('close', code => {
@@ -1606,6 +1847,13 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     if (responded) return;
     responded = true;
     if (code !== 0) {
+      appLog({
+        level: 'ERROR',
+        source: 'server',
+        event_code: 'EXPORT_FFMPEG_FAIL',
+        message: `FFmpeg export gagal (exit code ${code}) untuk ${outName}.`,
+        context: { recTarget, exportMode, outName, stderr: errLog.slice(-500) }
+      });
       return res.status(500).json({ ok: false, error: 'Gagal export FFmpeg', detail: errLog.slice(-600) });
     }
     const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(1));
@@ -1740,6 +1988,247 @@ function EXPORT_DIR_SAFE(dir) {
   return dir;
 }
 
+// === SYSTEM LOGGING & DIAGNOSTICS ===
+const WORKER_OFFSET_PATH = path.join(LOGS_DIR, '.worker_offset.json');
+const clientLogRateMap = new Map(); // ip -> { count, resetAt }
+
+function appLog(payload) {
+  try {
+    const entry = buildLogEntry(payload);
+    const id = store.insertLog(entry);
+    if (entry.level === 'CRITICAL' || entry.level === 'ERROR') {
+      fs.mkdirSync(LOGS_DIR, { recursive: true });
+      rotateIfNeeded(CRITICAL_LOG_PATH);
+      const ts = new Date(entry.timestamp_ms).toISOString();
+      fs.appendFileSync(CRITICAL_LOG_PATH, `[${ts}] [${entry.level}] [${entry.source}] [${entry.event_code}] ${entry.message}\n`, 'utf8');
+    }
+    return id;
+  } catch (e) {
+    console.error('[AppLog] Gagal menulis log:', e.message);
+    return null;
+  }
+}
+
+function loadWorkerOffset() {
+  try {
+    if (!fs.existsSync(WORKER_OFFSET_PATH)) return 0;
+    const raw = JSON.parse(fs.readFileSync(WORKER_OFFSET_PATH, 'utf8'));
+    return Math.max(0, Number(raw.offset) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function saveWorkerOffset(offset) {
+  try {
+    fs.mkdirSync(LOGS_DIR, { recursive: true });
+    writeFileAtomic(WORKER_OFFSET_PATH, JSON.stringify({ offset, updated_ms: Date.now() }));
+  } catch { }
+}
+
+let workerIngestBusy = false;
+function ingestWorkerLogs() {
+  if (workerIngestBusy) return;
+  workerIngestBusy = true;
+  try {
+    if (!fs.existsSync(WORKER_LOG_PATH)) return;
+    const st = fs.statSync(WORKER_LOG_PATH);
+    let offset = loadWorkerOffset();
+    if (st.size < offset) offset = 0; // File rotated
+    if (st.size === offset) return;
+
+    const bytesToRead = Math.min(st.size - offset, 512 * 1024); // Max 512KB per tick
+    const fd = fs.openSync(WORKER_LOG_PATH, 'r');
+    const buf = Buffer.alloc(bytesToRead);
+    try {
+      fs.readSync(fd, buf, 0, bytesToRead, offset);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const chunk = buf.toString('utf8');
+    const lastNl = chunk.lastIndexOf('\n');
+    if (lastNl === -1) return; // Incomplete line, wait next tick
+
+    const completeText = chunk.slice(0, lastNl);
+    const consumedBytes = Buffer.byteLength(chunk.slice(0, lastNl + 1), 'utf8');
+    const lines = completeText.split(/\r?\n/).filter(Boolean);
+    for (const line of lines) {
+      try {
+        const parsed = JSON.parse(line);
+        if (parsed && parsed.message) {
+          store.insertLog(buildLogEntry(parsed));
+        }
+      } catch { }
+    }
+    saveWorkerOffset(offset + consumedBytes);
+  } catch (e) {
+    console.error('[IngestWorkerLogs] Error:', e.message);
+  } finally {
+    workerIngestBusy = false;
+  }
+}
+
+app.post('/api/logs/client', (req, res) => {
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const rate = clientLogRateMap.get(ip);
+  if (rate && now < rate.resetAt) {
+    if (rate.count >= 20) {
+      return res.status(429).json({ ok: false, error: 'Rate limit log klien tercapai.' });
+    }
+    rate.count++;
+  } else {
+    clientLogRateMap.set(ip, { count: 1, resetAt: now + 60000 });
+  }
+  if (clientLogRateMap.size > 500) {
+    for (const [k, v] of clientLogRateMap.entries()) {
+      if (now >= v.resetAt) clientLogRateMap.delete(k);
+    }
+  }
+
+  const body = req.body || {};
+  const allowedSources = new Set(['scanner-ui', 'display-ui', 'admin-ui', 'logs-ui']);
+  const source = allowedSources.has(String(body.source || '').trim()) ? String(body.source).trim() : 'frontend-ui';
+  const rawLvl = String(body.level || 'ERROR').toUpperCase();
+  const level = (rawLvl === 'WARN' || rawLvl === 'ERROR') ? rawLvl : 'ERROR';
+  const message = String(body.message || '').trim();
+  if (!message) return res.status(400).json({ ok: false, error: 'Pesan log kosong.' });
+
+  const id = appLog({
+    level,
+    source,
+    event_code: String(body.event_code || 'CLIENT_JS_ERROR').slice(0, 64),
+    message,
+    context: {
+      url: String(body.url || '').slice(0, 200),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 150),
+      extra: body.context || null
+    },
+    stack: String(body.stack || '')
+  });
+  res.json({ ok: true, id });
+});
+
+app.get('/api/logs', requireAdmin, (req, res) => {
+  ingestWorkerLogs();
+  const q = String(req.query.q || '').trim();
+  const level = String(req.query.level || 'ALL').toUpperCase();
+  const source = String(req.query.source || 'ALL').trim();
+  const status = String(req.query.status || 'ALL').toLowerCase();
+  const fromMs = req.query.from_ms ? Number(req.query.from_ms) : NaN;
+  const toMs = req.query.to_ms ? Number(req.query.to_ms) : NaN;
+  const limit = Number(req.query.limit) || 150;
+  const offset = Number(req.query.offset) || 0;
+
+  const { items, total } = store.queryLogs({ q, level, source, status, fromMs, toMs, limit, offset });
+  const summary = store.getLogSummary(Date.now());
+  res.json({ ok: true, items, total, summary });
+});
+
+app.patch('/api/logs/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ ok: false, error: 'ID log tidak valid.' });
+  const status = String(req.body?.status || 'resolved').toLowerCase();
+  const resolutionNote = String(req.body?.resolution_note || '').trim();
+  const updated = store.updateLogStatus(id, status, resolutionNote);
+  if (!updated) return res.status(404).json({ ok: false, error: 'Log tidak ditemukan.' });
+  res.json({ ok: true });
+});
+
+app.post('/api/logs/resolve-bulk', requireAdmin, (req, res) => {
+  const note = String(req.body?.resolution_note || 'Ditandai selesai massal oleh Admin').trim();
+  const changed = store.resolveAllOpenLogs(note);
+  res.json({ ok: true, changed });
+});
+
+app.get('/api/logs/export', requireAdmin, (req, res) => {
+  ingestWorkerLogs();
+  const q = String(req.query.q || '').trim();
+  const level = String(req.query.level || 'ALL').toUpperCase();
+  const source = String(req.query.source || 'ALL').trim();
+  const status = String(req.query.status || 'ALL').toLowerCase();
+  const fromMs = req.query.from_ms ? Number(req.query.from_ms) : NaN;
+  const toMs = req.query.to_ms ? Number(req.query.to_ms) : NaN;
+  const format = String(req.query.format || 'json').toLowerCase();
+
+  const { items } = store.queryLogs({ q, level, source, status, fromMs, toMs, limit: 500, offset: 0 });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+  if (format === 'csv') {
+    const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['id', 'timestamp_wib', 'level', 'source', 'event_code', 'status', 'message', 'context', 'resolution_note'];
+    const lines = [header.join(',')];
+    for (const r of items) {
+      lines.push([
+        r.id,
+        fmtLocal(r.timestamp_ms),
+        r.level,
+        r.source,
+        r.event_code,
+        r.status,
+        r.message,
+        r.context,
+        r.resolution_note
+      ].map(escCsv).join(','));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="packtrack-logs-${stamp}.csv"`);
+    return res.send('\uFEFF' + lines.join('\r\n'));
+  }
+
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="packtrack-logs-${stamp}.json"`);
+  return res.send(JSON.stringify({ exportedAt: new Date().toISOString(), count: items.length, items }, null, 2));
+});
+
+app.delete('/api/logs/clear', requireAdmin, (req, res) => {
+  const onlyResolved = req.query.only_resolved !== 'false';
+  const olderThanDays = Math.max(0, Number(req.query.older_than_days) || 0);
+  const deleted = store.clearLogs({ onlyResolved, olderThanDays });
+  appLog({
+    level: 'INFO',
+    source: 'server',
+    event_code: 'LOGS_CLEARED',
+    message: `Admin menghapus ${deleted} entri log (onlyResolved=${onlyResolved}, olderThanDays=${olderThanDays}).`
+  });
+  res.json({ ok: true, deleted });
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[CRITICAL] uncaughtException:', err);
+  appLog({
+    level: 'CRITICAL',
+    source: 'server',
+    event_code: 'UNCAUGHT_EXCEPTION',
+    message: err && err.message ? err.message : String(err),
+    stack: err && err.stack ? err.stack : ''
+  });
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[ERROR] unhandledRejection:', reason);
+  appLog({
+    level: 'ERROR',
+    source: 'server',
+    event_code: 'UNHANDLED_REJECTION',
+    message: reason && reason.message ? reason.message : String(reason),
+    stack: reason && reason.stack ? reason.stack : ''
+  });
+});
+
+setInterval(ingestWorkerLogs, 5000);
+setInterval(() => {
+  try { store.pruneOldLogs(10000, 30); } catch { }
+}, 6 * 60 * 60 * 1000);
+
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`PackTrack Server ${APP_VERSION} aktif: http://0.0.0.0:${PORT} (DB: ${store.engine} | Admin: /admin.html | TV Display: /display.html | Scanner: /scanner.html)`);
+  ingestWorkerLogs();
+  appLog({
+    level: 'INFO',
+    source: 'server',
+    event_code: 'SERVER_START',
+    message: `PackTrack Server ${APP_VERSION} aktif di port ${PORT} (DB: ${store.engine}).`
+  });
+  console.log(`PackTrack Server ${APP_VERSION} aktif: http://0.0.0.0:${PORT} (DB: ${store.engine} | Admin: /admin.html | Logs: /logs.html | TV Display: /display.html | Scanner: /scanner.html)`);
 });

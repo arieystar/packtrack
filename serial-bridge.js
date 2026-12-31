@@ -3,6 +3,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
+const { logWorkerEvent } = require('./logger');
 const CONFIG_PATH = path.join(__dirname, 'config', 'serial_scanners.json');
 
 const DEFAULT_CONFIG = {
@@ -246,6 +247,13 @@ function runBridge() {
       }
     } catch (err) {
       console.error(`[ERROR] Tidak bisa kirim ke ${currentCfg.server_url}/api/scan:`, err.message);
+      logWorkerEvent({
+        level: 'ERROR',
+        source: 'serial-bridge',
+        event_code: 'BRIDGE_SERVER_UNREACHABLE',
+        message: `Gagal kirim scan Serial ke server: ${err.message}`,
+        context: { camId, port: msg.port, serverUrl: currentCfg.server_url }
+      });
     }
   }
 
