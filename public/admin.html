@@ -586,7 +586,9 @@
         <div class="ch">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>Daftar Resi Tersimpan</span>
-            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();" style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada scan baru — Refresh</button>
+            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();"
+              style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada
+              scan baru — Refresh</button>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
@@ -1096,13 +1098,16 @@
         document.getElementById('srvTime').textContent = d.serverTime || '';
         document.getElementById('camHealth').innerHTML = d.cameras.map(c => {
           const st = c.health.status;
-          const cls = st === 'RECORDING' ? 'rec' : (st === 'STANDBY' || st === 'PAUSED') ? 'std' : st === 'DISABLED' ? 'off' : 'bad';
+          const cls = c.mac_warning ? 'bad' : (st === 'RECORDING' ? 'rec' : (st === 'STANDBY' || st === 'PAUSED') ? 'std' : st === 'DISABLED' ? 'off' : 'bad');
           const viaTxt = c.record_from ? ' (via ' + c.record_from + ')' : '';
+          const macBadge = c.mac_warning ? ' [MAC/IP!]' : '';
           const title = c.meja + (c.zona ? ' - ' + c.zona : '') +
             (c.record_from ? ' | Sumber video: ' + c.record_from : (c.ip ? ' | IP ' + c.ip : '')) +
+            (c.mac ? ' | MAC ' + c.mac : '') +
+            (c.mac_warning ? ' | PERINGATAN: ' + c.mac_warning : '') +
             (c.health.error ? ' | ' + c.health.error : '') +
             (c.health.ageSec !== undefined ? ' | File terakhir ' + c.health.ageSec + 's lalu' : '');
-          return '<span class="cam-chip ' + cls + '" title="' + esc(title) + '">' + esc(c.id + viaTxt) + ': ' + esc(st) + '</span>';
+          return '<span class="cam-chip ' + cls + '" title="' + esc(title) + '">' + esc(c.id + viaTxt) + ': ' + esc(st) + esc(macBadge) + '</span>';
         }).join('');
 
         const fCam = document.getElementById('fCam');
@@ -1301,6 +1306,7 @@
     }
 
     const exportClockMeta = new Map();
+    const exportingScanIds = new Set();
 
     function fmtClockMs(ms) {
       if (!Number.isFinite(ms)) return '--:--:--';
@@ -1331,6 +1337,15 @@
       update();
     }
 
+    function handleMissingVideo(videoEl) {
+      if (!videoEl || videoEl.dataset.errHandled) return;
+      videoEl.dataset.errHandled = '1';
+      const note = document.createElement('div');
+      note.style.cssText = 'margin-top:6px; padding:8px 10px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:4px; font-size:12px;';
+      note.textContent = 'File MP4 tidak ditemukan (mungkin sudah terhapus otomatis oleh retensi FIFO). Klik "Potong & Export MP4" untuk membuat ulang.';
+      videoEl.insertAdjacentElement('afterend', note);
+    }
+
     function encodeExportPath(rel) {
       return String(rel || '').replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
     }
@@ -1343,7 +1358,7 @@
       const preDef = activeRow.scan_mode === 'end' ? 90 : 5;
       const postDef = activeRow.scan_mode === 'end' ? 10 : 90;
       const vHtml = activeRow.export_file
-        ? '<video id="scanVideoPlayer" src="/exports/' + encodeExportPath(activeRow.export_file) + '?t=' + Date.now() + '" controls style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
+        ? '<video id="scanVideoPlayer" src="/exports/' + encodeExportPath(activeRow.export_file) + '?t=' + Date.now() + '" controls onerror="handleMissingVideo(this)" style="width:100%; border-radius:4px; margin-top:10px; background:#000;"></video>' +
         '<div id="scanLiveClock" style="margin-top:4px; padding:4px 8px; background:#111827; color:#fde68a; font-family:Consolas,monospace; font-size:12px; border-radius:4px;">Jam Rekaman: --:--:--</div>' +
         '<div style="margin-top:5px;"><a href="/exports/' + encodeExportPath(activeRow.export_file) + '" download>Unduh MP4 (' + esc(activeRow.export_file) + ')</a></div>'
         : '<div style="margin-top:8px; color:#6b7280;">Belum di-export.</div>';
@@ -1369,9 +1384,12 @@
         '<option value="wm_720">Super Cepat + Watermark (720p H.264, Ringan)</option>' +
         '<option value="copy">Instan Tanpa Watermark (Cek Cepat H.264)</option>' +
         '</select>' +
-        '<button id="btnExport" class="pri" onclick="doExport()">Potong &amp; Export MP4</button>' +
+        '<button id="btnExport" class="pri" onclick="doExport()"' + (exportingScanIds.has(activeRow.id) ? ' disabled' : '') + '>' +
+        (exportingScanIds.has(activeRow.id) ? 'Memproses Export...' : 'Potong &amp; Export MP4') + '</button>' +
         '<button onclick="copyBanding()">Salin Teks Banding</button></div>' +
-        '<div id="expMsg" style="margin-top:6px; font-size:12px;"></div>' + vHtml +
+        '<div id="expMsg" style="margin-top:6px; font-size:12px;">' +
+        (exportingScanIds.has(activeRow.id) ? '<span style="color:#1e40af;">Export video untuk resi ini sedang diproses di server...</span>' : '') +
+        '</div>' + vHtml +
         '<hr style="margin:12px 0; border:none; border-top:1px solid #e5e7eb;">' +
         '<div style="display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap;">' +
         '<select id="caseStatus">' +
@@ -1436,47 +1454,86 @@
     }
     async function doExport() {
       if (!activeRow) return;
+      const targetRow = activeRow;
+      const targetId = targetRow.id;
+      if (exportingScanIds.has(targetId)) return;
+
       const btn = document.getElementById('btnExport');
       const msg = document.getElementById('expMsg');
       const modeSel = document.getElementById('exportMode');
       const chosenMode = modeSel ? modeSel.value : 'wm_fast';
-      btn.disabled = true;
-      msg.style.color = '#1e40af';
-      msg.textContent = chosenMode === 'copy'
-        ? 'Memotong instan tanpa re-encode...'
-        : 'Memproses FFmpeg mode cepat (input seek + ultrafast)...';
+      const preVal = Number(document.getElementById('preSec').value);
+      const postVal = Number(document.getElementById('postSec').value);
+
+      exportingScanIds.add(targetId);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Memproses Export...';
+      }
+      if (msg) {
+        msg.style.color = '#1e40af';
+        msg.textContent = chosenMode === 'copy'
+          ? 'Memotong instan tanpa re-encode...'
+          : 'Memproses FFmpeg mode cepat (input seek + ultrafast)...';
+      }
+
       try {
         const r = await fetch('/api/export', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            scan_id: activeRow.id,
-            pre_sec: Number(document.getElementById('preSec').value),
-            post_sec: Number(document.getElementById('postSec').value),
+            scan_id: targetId,
+            pre_sec: preVal,
+            post_sec: postVal,
             mode: chosenMode
           })
         });
         const d = await r.json();
-        if (!d.ok) { msg.style.color = '#b91c1c'; msg.textContent = d.error + (d.detail ? ' | ' + d.detail : ''); btn.disabled = false; return; }
-        activeRow.export_file = d.filename;
-        if (Number.isFinite(d.startMs)) {
-          exportClockMeta.set(activeRow.id, { startMs: d.startMs, scanTimeMs: d.scanTimeMs });
+        exportingScanIds.delete(targetId);
+
+        if (!d.ok) {
+          if (activeRow && activeRow.id === targetId) {
+            const curBtn = document.getElementById('btnExport');
+            const curMsg = document.getElementById('expMsg');
+            if (curMsg) { curMsg.style.color = '#b91c1c'; curMsg.textContent = d.error + (d.detail ? ' | ' + d.detail : ''); }
+            if (curBtn) { curBtn.disabled = false; curBtn.textContent = 'Potong & Export MP4'; }
+          }
+          return;
         }
-        selectRow(activeRow.id);
-        const ms2 = document.getElementById('exportMode');
-        if (ms2) ms2.value = chosenMode;
-        const m2 = document.getElementById('expMsg');
-        if (m2) {
-          m2.style.color = '#15803d';
-          m2.textContent = 'Berhasil export dalam ' + (d.elapsedSec ?? '-') + ' detik: ' + d.filename;
+
+        targetRow.export_file = d.filename;
+        const rowInList = scansData.find(x => x.id === targetId);
+        if (rowInList) rowInList.export_file = d.filename;
+        if (Number.isFinite(d.startMs)) {
+          exportClockMeta.set(targetId, { startMs: d.startMs, scanTimeMs: d.scanTimeMs });
+        }
+
+        if (activeRow && activeRow.id === targetId) {
+          selectRow(targetId);
+          const ms2 = document.getElementById('exportMode');
+          if (ms2) ms2.value = chosenMode;
+          const m2 = document.getElementById('expMsg');
+          if (m2) {
+            m2.style.color = '#15803d';
+            m2.textContent = 'Berhasil export dalam ' + (d.elapsedSec ?? '-') + ' detik: ' + d.filename;
+          }
+        } else {
+          renderRows();
         }
       } catch {
-        msg.style.color = '#b91c1c'; msg.textContent = 'Gagal terhubung ke server.';
-        btn.disabled = false;
+        exportingScanIds.delete(targetId);
+        if (activeRow && activeRow.id === targetId) {
+          const curBtn = document.getElementById('btnExport');
+          const curMsg = document.getElementById('expMsg');
+          if (curMsg) { curMsg.style.color = '#b91c1c'; curMsg.textContent = 'Gagal terhubung ke server.'; }
+          if (curBtn) { curBtn.disabled = false; curBtn.textContent = 'Potong & Export MP4'; }
+        }
       }
     }
     async function saveCase() {
       if (!activeRow) return;
-      const r = await fetch('/api/scans/' + activeRow.id, {
+      const targetRow = activeRow;
+      const targetId = targetRow.id;
+      const r = await fetch('/api/scans/' + targetId, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: document.getElementById('caseStatus').value,
@@ -1485,12 +1542,14 @@
       });
       const d = await r.json();
       if (d.ok) {
-        activeRow.status = d.status; activeRow.note = d.note;
-        const row = scansData.find(x => x.id === activeRow.id);
+        targetRow.status = d.status; targetRow.note = d.note;
+        const row = scansData.find(x => x.id === targetId);
         if (row) { row.status = d.status; row.note = d.note; }
         renderRows();
-        const sm = document.getElementById('saveMsg');
-        if (sm) { sm.textContent = 'Tersimpan!'; setTimeout(() => { sm.textContent = ''; }, 2000); }
+        if (activeRow && activeRow.id === targetId) {
+          const sm = document.getElementById('saveMsg');
+          if (sm) { sm.textContent = 'Tersimpan!'; setTimeout(() => { sm.textContent = ''; }, 2000); }
+        }
       }
     }
     async function deleteScan() {
@@ -2191,11 +2250,16 @@
           </label>
           <button id="btnFramingRefresh" class="pri" onclick="refreshFramingSnapshot()">↻ Ambil Ulang Foto</button>
         </div>
-        <div style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
-          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...</div>
+        <div
+          style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
+          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...
+          </div>
           <img id="framingImg" alt="Snapshot Kamera" style="width:100%; display:none;">
-          <div id="framingOverlay" style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
-            <span style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
+          <div id="framingOverlay"
+            style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
+            <span
+              style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA
+              AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
           </div>
         </div>
         <div id="framingMsg" class="msg" style="margin-top:0;"></div>

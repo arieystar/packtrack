@@ -22,7 +22,10 @@ const {
   resolveRecordSource,
   maskRtspUrl,
   unmaskRtspUrl,
-  formatDateFolder
+  formatDateFolder,
+  normalizeMac,
+  extractIpFromRtsp,
+  getArpTableSync
 } = require('./shared-logic');
 const CONFIG_DIR = path.join(__dirname, 'config');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'cameras.json');
@@ -796,11 +799,12 @@ app.get('/api/status', (req, res) => {
           ? { status: 'NO_PARENT', lastFileMs: null, sourceCam: recSrc.sourceId, error: recSrc.error }
           : getCameraHealth(recSrc.sourceId, recordRoot);
     return {
-      id: c.id, meja: c.meja, zona: c.zona, osd: c.osd || '', ip: c.ip || '',
+      id: c.id, meja: c.meja, zona: c.zona, osd: c.osd || '', ip: c.ip || '', mac: c.mac || '',
       prefix: c.prefix, enabled: c.enabled !== false,
       record_from: recSrc.isShared ? recSrc.sourceId : '',
       is_shared: recSrc.isShared,
       record_source_ok: recSrc.ok,
+      mac_warning: cameraMacAlerts.get(c.id) || '',
       health
     };
   });
@@ -1122,30 +1126,55 @@ app.post('/api/config/cameras', requireAdmin, (req, res) => {
     return res.status(400).json({ ok: false, error: 'Daftar kamera tidak boleh kosong' });
   }
   const existingMap = new Map(loadCameras().map(c => [c.id, c]));
+  const arp = getArpTableSync();
   const cleaned = list.map((c, idx) => {
     const id = String(c.id || `CAM-${String(idx + 1).padStart(2, '0')}`).trim();
     const prev = existingMap.get(id) || {};
+    const rtsp = unmaskRtspUrl(c.rtsp, prev.rtsp);
+    const rtspSub = unmaskRtspUrl(c.rtsp_sub, prev.rtsp_sub);
+    const ip = String(c.ip || '').trim() || extractIpFromRtsp(rtsp);
+    let mac = normalizeMac(c.mac || '');
+    if (!mac && prev.mac && (!prev.ip || prev.ip === ip)) mac = normalizeMac(prev.mac);
+    if (!mac && ip && !String(c.record_from || '').trim()) mac = arp.byIp.get(ip) || '';
     return {
       id,
       meja: String(c.meja || 'Meja 1').trim(),
       zona: String(c.zona || '').trim(),
       osd: String(c.osd || '').trim(),
       brand: String(c.brand || 'hikvision').trim(),
-      ip: String(c.ip || '').trim(),
+      ip,
+      mac,
       port_poe: Number(c.port_poe) || (idx + 1),
       prefix: String(c.prefix || '').trim(),
       record_from: String(c.record_from || '').trim(),
       enabled: c.enabled !== false,
-      rtsp: unmaskRtspUrl(c.rtsp, prev.rtsp),
-      rtsp_sub: unmaskRtspUrl(c.rtsp_sub, prev.rtsp_sub)
+      rtsp,
+      rtsp_sub: rtspSub
     };
   });
 
   const seenIds = new Set();
+  const seenIps = new Map();
+  const seenRtsps = new Map();
   for (const c of cleaned) {
     if (!c.id) return res.status(400).json({ ok: false, error: 'ID kamera/pos tidak boleh kosong.' });
     if (seenIds.has(c.id)) return res.status(400).json({ ok: false, error: `ID ganda terdeteksi: ${c.id}. Setiap pos wajib punya ID unik.` });
     seenIds.add(c.id);
+    if (c.enabled && !c.record_from) {
+      if (c.ip) {
+        if (seenIps.has(c.ip)) {
+          return res.status(400).json({ ok: false, error: `Bentrok IP terdeteksi: ${c.ip} dipakai oleh ${seenIps.get(c.ip)} dan ${c.id}. Gunakan fitur "Sumber Video (Sharing)" jika memang berbagi 1 kamera.` });
+        }
+        seenIps.set(c.ip, c.id);
+      }
+      if (c.rtsp) {
+        const normRtsp = c.rtsp.toLowerCase();
+        if (seenRtsps.has(normRtsp)) {
+          return res.status(400).json({ ok: false, error: `Bentrok URL RTSP terdeteksi antara ${seenRtsps.get(normRtsp)} dan ${c.id}.` });
+        }
+        seenRtsps.set(normRtsp, c.id);
+      }
+    }
   }
   for (const c of cleaned) {
     if (c.record_from) {
@@ -1709,24 +1738,34 @@ app.post('/api/backup', requireAdmin, (req, res) => {
 const activeExports = new Set();
 const MAX_CONCURRENT_EXPORTS = 2;
 
-function loadCameraSegments(recordRoot, recTarget, segmentMs) {
+function loadCameraSegments(recordRoot, recTarget, segmentMs, filterStartMs = null, filterEndMs = null) {
   const camDir = path.join(recordRoot, recTarget);
   if (!fs.existsSync(camDir)) return { exists: false, camDir, segments: [] };
-  const rawSegs = fs.readdirSync(camDir)
+
+  let parsed = fs.readdirSync(camDir)
     .filter(f => f.endsWith('.mkv'))
-    .map(f => {
-      const fullPath = path.join(camDir, f);
+    .map(f => ({ name: f, file: path.join(camDir, f), startMs: parseFilenameTimeMs(f) }))
+    .filter(seg => seg.startMs !== null)
+    .sort((a, b) => a.startMs - b.startMs);
+
+  // Optimasi: jika rentang waktu diketahui, saring berdasarkan nama file sebelum memanggil statSync
+  if (Number.isFinite(filterStartMs) && Number.isFinite(filterEndMs)) {
+    const padBefore = segmentMs + 120000;
+    parsed = parsed.filter(seg => seg.startMs <= filterEndMs && (seg.startMs + padBefore) >= filterStartMs);
+  }
+
+  const rawSegs = parsed
+    .map(seg => {
       let size = 0;
       let mtimeMs = null;
       try {
-        const st = fs.statSync(fullPath);
+        const st = fs.statSync(seg.file);
         size = st.size;
         mtimeMs = st.mtimeMs;
       } catch { }
-      return { name: f, file: fullPath, startMs: parseFilenameTimeMs(f), size, mtimeMs };
+      return { ...seg, size, mtimeMs };
     })
-    .filter(seg => seg.startMs !== null && seg.size > 0)
-    .sort((a, b) => a.startMs - b.startMs);
+    .filter(seg => seg.size > 0);
 
   const segments = rawSegs.map((seg, i) => {
     const nextStart = i + 1 < rawSegs.length ? rawSegs[i + 1].startMs : Infinity;
@@ -1755,7 +1794,7 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
   const { recordRoot, exportDir, segmentMs, fontPath } = getRuntimePaths();
   fs.mkdirSync(exportDir, { recursive: true });
 
-  const { exists, camDir, segments } = loadCameraSegments(recordRoot, recTarget, segmentMs);
+  const { exists, camDir, segments } = loadCameraSegments(recordRoot, recTarget, segmentMs, startMs, endMs);
   if (!exists) {
     return res.status(404).json({ ok: false, error: `Folder rekaman ${camDir} belum ada (sumber video: ${recTarget})` });
   }
@@ -1973,16 +2012,22 @@ app.get('/api/video/segments', requireAdmin, (req, res) => {
   const recSrc = camCfg ? resolveRecordSource(camCfg, allCams) : null;
   const recTarget = (recSrc && recSrc.sourceId) ? recSrc.sourceId : camId;
   const { recordRoot, segmentMs } = getRuntimePaths();
-  const { exists, segments } = loadCameraSegments(recordRoot, recTarget, segmentMs);
+  let filterFrom = null;
+  let filterTo = null;
+  if (dateStr) {
+    const f = parseLocalDateBoundMs(dateStr, false);
+    const t = parseLocalDateBoundMs(dateStr, true);
+    if (Number.isFinite(f) && Number.isFinite(t)) {
+      filterFrom = f;
+      filterTo = t;
+    }
+  }
+  const { exists, segments } = loadCameraSegments(recordRoot, recTarget, segmentMs, filterFrom, filterTo);
   if (!exists) return res.json({ ok: true, cam_id: camId, record_cam: recTarget, segments: [] });
 
   let filtered = segments;
-  if (dateStr) {
-    const fromMs = parseLocalDateBoundMs(dateStr, false);
-    const toMs = parseLocalDateBoundMs(dateStr, true);
-    if (Number.isFinite(fromMs) && Number.isFinite(toMs)) {
-      filtered = segments.filter(s => s.endMs >= fromMs && s.startMs <= toMs);
-    }
+  if (Number.isFinite(filterFrom) && Number.isFinite(filterTo)) {
+    filtered = segments.filter(s => s.endMs >= filterFrom && s.startMs <= filterTo);
   }
 
   res.json({
@@ -2277,6 +2322,64 @@ process.on('unhandledRejection', (reason) => {
     stack: reason && reason.stack ? reason.stack : ''
   });
 });
+
+const cameraMacAlerts = new Map(); // cam_id -> warning string
+const lastMacLogAt = new Map(); // cam_id -> timestamp
+
+function verifyCameraMacBindings() {
+  try {
+    const cams = loadCameras();
+    const arp = getArpTableSync();
+    if (arp.byIp.size === 0) return;
+    const now = Date.now();
+
+    for (const c of cams) {
+      if (c.enabled === false || c.record_from) {
+        cameraMacAlerts.delete(c.id);
+        continue;
+      }
+      const expectedMac = normalizeMac(c.mac || '');
+      if (!expectedMac) continue;
+      const ip = String(c.ip || '').trim() || extractIpFromRtsp(c.rtsp);
+      if (!ip) continue;
+
+      const observedMac = arp.byIp.get(ip);
+      if (observedMac && observedMac !== expectedMac) {
+        const msg = `IP ${ip} milik ${c.id} sekarang merespons MAC ${observedMac} (seharusnya ${expectedMac})! Kemungkinan IP tertukar/bentrok.`;
+        cameraMacAlerts.set(c.id, msg);
+        if ((now - (lastMacLogAt.get(c.id) || 0)) > 10 * 60 * 1000) {
+          lastMacLogAt.set(c.id, now);
+          appLog({
+            level: 'CRITICAL',
+            source: 'server',
+            event_code: 'CAMERA_MAC_MISMATCH',
+            message: msg,
+            context: { camId: c.id, ip, expectedMac, observedMac }
+          });
+        }
+      } else if (!observedMac && arp.byMac.get(expectedMac) && arp.byMac.get(expectedMac) !== ip) {
+        const newIp = arp.byMac.get(expectedMac);
+        const msg = `Kamera ${c.id} (${expectedMac}) tidak ditemukan di ${ip}, terdeteksi pindah ke IP ${newIp}.`;
+        cameraMacAlerts.set(c.id, msg);
+        if ((now - (lastMacLogAt.get(c.id) || 0)) > 10 * 60 * 1000) {
+          lastMacLogAt.set(c.id, now);
+          appLog({
+            level: 'WARN',
+            source: 'server',
+            event_code: 'CAMERA_IP_CHANGED',
+            message: msg,
+            context: { camId: c.id, oldIp: ip, newIp, expectedMac }
+          });
+        }
+      } else if (observedMac === expectedMac) {
+        cameraMacAlerts.delete(c.id);
+      }
+    }
+  } catch { }
+}
+
+setInterval(verifyCameraMacBindings, 5 * 60 * 1000);
+setTimeout(verifyCameraMacBindings, 10000);
 
 setInterval(ingestWorkerLogs, 5000);
 setInterval(() => {

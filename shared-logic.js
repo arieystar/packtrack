@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 /**
  * Menulis file secara atomik (tulis ke file sementara lalu rename)
@@ -146,6 +147,41 @@ function formatDateFolder(ms = Date.now()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+function normalizeMac(mac) {
+  const hex = String(mac || '').replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+  if (hex.length !== 12) return '';
+  return hex.match(/.{2}/g).join(':');
+}
+
+function extractIpFromRtsp(rtspUrl) {
+  const m = String(rtspUrl || '').match(/^rtsp:\/\/(?:[^@/?#]+@)?(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?/i);
+  return m ? m[1] : '';
+}
+
+function getArpTableSync() {
+  const byIp = new Map();
+  const byMac = new Map();
+  try {
+    const out = execFileSync('arp', ['-a'], {
+      encoding: 'utf8',
+      timeout: 1500,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true
+    });
+    for (const line of out.split(/\r?\n/)) {
+      const m = line.match(/(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})/);
+      if (!m) continue;
+      const ip = m[1];
+      const mac = normalizeMac(m[2]);
+      if (!mac || mac === 'FF:FF:FF:FF:FF:FF' || mac.startsWith('01:00:5E')) continue;
+      if (ip.startsWith('224.') || ip.startsWith('239.') || ip.endsWith('.255')) continue;
+      byIp.set(ip, mac);
+      if (!byMac.has(mac)) byMac.set(mac, ip);
+    }
+  } catch { }
+  return { byIp, byMac };
+}
+
 module.exports = {
   writeFileAtomic,
   parseTimeMin,
@@ -155,5 +191,8 @@ module.exports = {
   resolveRecordSource,
   maskRtspUrl,
   unmaskRtspUrl,
-  formatDateFolder
+  formatDateFolder,
+  normalizeMac,
+  extractIpFromRtsp,
+  getArpTableSync
 };

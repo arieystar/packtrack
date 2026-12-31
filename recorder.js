@@ -3,7 +3,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { APP_VERSION } = require('./version');
-const { evaluateRecordingState, resolveRecordSource, maskRtspUrl } = require('./shared-logic');
+const { evaluateRecordingState, resolveRecordSource, maskRtspUrl, normalizeMac, extractIpFromRtsp, getArpTableSync } = require('./shared-logic');
 const { logWorkerEvent } = require('./logger');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
@@ -170,6 +170,22 @@ function startCamera(cam, recordRoot, segSec, mySig) {
   ];
 
   const startedAt = Date.now();
+  const expectedMac = normalizeMac(cam.mac || '');
+  const camIp = String(cam.ip || '').trim() || extractIpFromRtsp(cam.rtsp);
+  if (expectedMac && camIp) {
+    const arpMac = getArpTableSync().byIp.get(camIp);
+    if (arpMac && arpMac !== expectedMac) {
+      const msg = `[${cam.id}] PERINGATAN KRITIS: IP ${camIp} merespons MAC ${arpMac} (seharusnya ${expectedMac})! Kemungkinan IP kamera tertukar/bentrok.`;
+      console.error(msg);
+      logWorkerEvent({
+        level: 'CRITICAL',
+        source: 'recorder',
+        event_code: 'CAMERA_MAC_MISMATCH',
+        message: msg,
+        context: { camId: cam.id, ip: camIp, expectedMac, observedMac: arpMac }
+      });
+    }
+  }
   console.log(`[${new Date().toISOString()}] Start ${cam.id} (${cam.meja}) | RTSP: ${maskRtspUrl(cam.rtsp)} -> ${pattern}`);
   const proc = spawn('ffmpeg', args, {
     stdio: ['pipe', 'ignore', 'pipe'],

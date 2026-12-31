@@ -81,6 +81,46 @@ function cleanupOldExports(exportDir, retentionMs) {
   if (removed > 0) console.log(`[Cleanup v10] Hapus ${removed} klip MP4 export lama di ${exportDir}`);
 }
 
+function cleanupExportsByDiskQuota(exportDir, maxRatio, tgtRatio) {
+  if (!fs.existsSync(exportDir)) return;
+  let usage = getUsageRatio(exportDir);
+  if (usage < maxRatio) return;
+
+  const now = Date.now();
+  const mp4Files = [];
+  function collect(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fp = path.join(dir, entry.name);
+      try {
+        if (entry.isDirectory()) {
+          collect(fp);
+        } else if (entry.name.endsWith('.mp4')) {
+          const st = fs.statSync(fp);
+          mp4Files.push({ fullPath: fp, mtimeMs: st.mtimeMs });
+        }
+      } catch { }
+    }
+  }
+  collect(exportDir);
+  mp4Files.sort((a, b) => a.mtimeMs - b.mtimeMs);
+
+  let deleted = 0;
+  for (const f of mp4Files) {
+    if (now - f.mtimeMs < SAFE_AGE_MS) continue;
+    try {
+      fs.unlinkSync(f.fullPath);
+      deleted++;
+    } catch (e) {
+      console.error('[Cleanup v10] Gagal hapus export saat kuota penuh:', f.fullPath, e.message);
+    }
+    usage = getUsageRatio(exportDir);
+    if (usage <= tgtRatio) break;
+  }
+  if (deleted > 0) {
+    console.log(`[Cleanup v10] Drive export penuh -> hapus ${deleted} MP4 lama. Terpakai: ${(usage * 100).toFixed(1)}%`);
+  }
+}
+
 function runDailyBackup() {
   try {
     const dayKey = formatDateFolder();
@@ -137,6 +177,11 @@ function runCleanup() {
   try {
     const { recordRoot, exportDir, expRetentionMs, maxRatio, tgtRatio } = loadCleanupConfig();
     cleanupOldExports(exportDir, expRetentionMs);
+    const recRootDrive = path.parse(path.resolve(recordRoot)).root.toLowerCase();
+    const expRootDrive = path.parse(path.resolve(exportDir)).root.toLowerCase();
+    if (recRootDrive !== expRootDrive) {
+      cleanupExportsByDiskQuota(exportDir, maxRatio, tgtRatio);
+    }
     runDailyBackup();
     if (!fs.existsSync(recordRoot)) {
       console.log('[Cleanup v10] Folder rekaman belum ada:', recordRoot);
