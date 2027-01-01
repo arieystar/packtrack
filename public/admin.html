@@ -586,7 +586,9 @@
         <div class="ch">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>Daftar Resi Tersimpan</span>
-            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();" style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada scan baru — Refresh</button>
+            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();"
+              style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada
+              scan baru — Refresh</button>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
@@ -2224,7 +2226,11 @@
         });
         const d = await r.json();
         if (!d.ok) {
-          showMsg('framingMsg', false, (d.error || 'Gagal') + (d.detail ? ' | ' + d.detail : ''));
+          let errTxt = (d.error || 'Gagal') + (d.detail ? ' | ' + d.detail : '');
+          if (/401|Unauthorized/i.test(errTxt)) {
+            errTxt += ' — Cek kembali user/password RTSP. Jika password sudah benar, kemungkinan kamera ter-lock sementara (±30 menit) akibat gagal auth sebelumnya; reboot PoE/power kamera atau tunggu 30 menit sebelum mencoba lagi.';
+          }
+          showMsg('framingMsg', false, errTxt);
           return;
         }
         const img = document.getElementById('framingImg');
@@ -2257,11 +2263,16 @@
           </label>
           <button id="btnFramingRefresh" class="pri" onclick="refreshFramingSnapshot()">↻ Ambil Ulang Foto</button>
         </div>
-        <div style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
-          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...</div>
+        <div
+          style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
+          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...
+          </div>
           <img id="framingImg" alt="Snapshot Kamera" style="width:100%; display:none;">
-          <div id="framingOverlay" style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
-            <span style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
+          <div id="framingOverlay"
+            style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
+            <span
+              style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA
+              AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
           </div>
         </div>
         <div id="framingMsg" class="msg" style="margin-top:0;"></div>
@@ -2372,12 +2383,12 @@
 
         <div class="grid2" style="gap:10px;">
           <div class="field" style="margin-bottom:0;">
-            <label>Username Kamera (opsional, untuk tes RTSP)</label>
-            <input id="scanUser" type="text" value="admin" placeholder="admin">
+            <label>Username Kamera (opsional — kosongkan agar aman dari lock)</label>
+            <input id="scanUser" type="text" value="" placeholder="Kosongkan untuk cari IP saja (tanpa uji login)">
           </div>
           <div class="field" style="margin-bottom:0;">
-            <label>Password Kamera (opsional, untuk tes RTSP)</label>
-            <input id="scanPass" type="password" placeholder="Kosongkan jika hanya cari IP">
+            <label>Password Kamera (opsional — kosongkan untuk cari IP saja)</label>
+            <input id="scanPass" type="password" placeholder="Kosongkan agar tidak memicu lock kamera">
           </div>
         </div>
 
