@@ -1961,6 +1961,10 @@
           rtspBadge = '<span style="color:#15803d; font-weight:600;">✓ RTSP OK</span>';
         } else if (c.rtspAuthStatus === 401) {
           rtspBadge = '<span style="color:#b45309; font-weight:600;">Butuh User/Pass</span>';
+        } else if (c.rtspResponsive) {
+          rtspBadge = '<span style="color:#0369a1; font-weight:600;">RTSP Aktif</span>';
+        } else {
+          rtspBadge = '<span style="color:#9ca3af;">Tidak merespons RTSP</span>';
         }
 
         const existsInDraft = cfgCameras.some(x => String(x.ip || '').trim() === c.ip && !String(x.record_from || '').trim());

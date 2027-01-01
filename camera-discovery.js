@@ -327,20 +327,47 @@ async function discoverOnvif(timeoutMs = 2000) {
   return Array.from(merged.values());
 }
 
-function probeTcpPort(ip, port, timeoutMs = 600) {
+function isValidRtspResponse(res) {
+  return /^RTSP\/\d\.\d\s+\d{3}\b/i.test(String(res || '').trim());
+}
+
+function probeRtspPort(ip, port, timeoutMs = 600) {
   return new Promise(resolve => {
     const socket = new net.Socket();
     let done = false;
-    const finish = ok => {
+    let connected = false;
+    let chunks = '';
+    const finish = (open, optRes = '') => {
       if (done) return;
       done = true;
       try { socket.destroy(); } catch {}
-      resolve(ok);
+      resolve({
+        open,
+        rtspResponsive: open && isValidRtspResponse(optRes),
+        optRes
+      });
     };
     socket.setTimeout(timeoutMs);
-    socket.once('connect', () => finish(true));
-    socket.once('timeout', () => finish(false));
-    socket.once('error', () => finish(false));
+    socket.once('connect', () => {
+      connected = true;
+      // After TCP connect, give the host enough time to reply to RTSP OPTIONS
+      // so false-positive TCP proxies/firewalls that accept SYN but never speak RTSP are filtered out.
+      socket.setTimeout(Math.max(800, timeoutMs));
+      const req =
+        `OPTIONS rtsp://${ip}:${port}/ RTSP/1.0\r\n` +
+        'CSeq: 1\r\n' +
+        'User-Agent: PackTrack/1.0\r\n\r\n';
+      socket.write(req);
+    });
+    socket.on('data', buf => {
+      chunks += buf.toString('utf8');
+      if (chunks.includes('\r\n\r\n')) {
+        finish(true, chunks);
+      }
+    });
+    socket.once('timeout', () => finish(connected, chunks));
+    socket.once('error', () => finish(connected && chunks.length > 0, chunks));
+    socket.once('end', () => finish(connected, chunks));
     socket.connect(port, ip);
   });
 }
@@ -453,12 +480,16 @@ async function testRtspDescribe(ip, port, rtspUrl, username, password, timeoutMs
   return { ok: false, status: m1 ? Number(m1[1]) : 0 };
 }
 
-async function probeRtspHost(ip, port, { brandHint = '', username = '', password = '', timeoutMs = 1200 } = {}) {
-  const optReq =
-    `OPTIONS rtsp://${ip}:${port}/ RTSP/1.0\r\n` +
-    'CSeq: 1\r\n' +
-    'User-Agent: PackTrack/1.0\r\n\r\n';
-  const optRes = await sendRtspRequest(ip, port, optReq, timeoutMs);
+async function probeRtspHost(ip, port, { brandHint = '', username = '', password = '', timeoutMs = 1200, prefetchedOptRes = '' } = {}) {
+  let optRes = prefetchedOptRes;
+  if (!optRes) {
+    const optReq =
+      `OPTIONS rtsp://${ip}:${port}/ RTSP/1.0\r\n` +
+      'CSeq: 1\r\n' +
+      'User-Agent: PackTrack/1.0\r\n\r\n';
+    optRes = await sendRtspRequest(ip, port, optReq, timeoutMs);
+  }
+  const rtspResponsive = isValidRtspResponse(optRes);
   const serverMatch = optRes.match(/Server:\s*([^\r\n]+)/i);
   const serverBanner = serverMatch ? serverMatch[1].trim() : '';
   const detectedBrand = brandHint && brandHint !== 'onvif'
@@ -471,7 +502,7 @@ async function probeRtspHost(ip, port, { brandHint = '', username = '', password
   let rtspVerified = false;
   let rtspAuthStatus = 0;
 
-  if (username) {
+  if (rtspResponsive && username) {
     for (const cand of candidates) {
       const urlMain = applyAuthToTemplate(cand.main, username, password);
       const test = await testRtspDescribe(ip, port, urlMain, username, password, timeoutMs);
@@ -486,7 +517,7 @@ async function probeRtspHost(ip, port, { brandHint = '', username = '', password
   }
 
   return {
-    rtspResponsive: Boolean(optRes),
+    rtspResponsive,
     serverBanner,
     brand: detectedBrand,
     rtsp: chosenMain,
@@ -593,16 +624,21 @@ async function discoverCameras(options = {}) {
   if (allScanIps.length > 0) {
     await runWithConcurrency(allScanIps, concurrency, async ip => {
       const openPorts = [];
+      const optResByPort = {};
       for (const port of targetPorts) {
-        const open = await probeTcpPort(ip, port, timeoutMs);
-        if (open) openPorts.push(port);
+        const probe = await probeRtspPort(ip, port, timeoutMs);
+        if (probe.rtspResponsive) {
+          openPorts.push(port);
+          optResByPort[port] = probe.optRes;
+        }
       }
       if (openPorts.length > 0) {
         const existing = byIp.get(ip);
-        const rtspPort = openPorts.includes(554) ? 554 : (openPorts.includes(8554) ? 8554 : 554);
+        const rtspPort = openPorts.includes(554) ? 554 : openPorts[0];
         if (existing) {
           existing.openPorts = openPorts;
           existing.rtspPort = rtspPort;
+          existing._optResByPort = optResByPort;
           if (!existing.source.includes('tcp')) existing.source.push('tcp');
         } else {
           byIp.set(ip, {
@@ -616,9 +652,11 @@ async function discoverCameras(options = {}) {
             rtspPort,
             rtsp: '',
             rtsp_sub: '',
+            rtspResponsive: true,
             rtspVerified: false,
             rtspAuthStatus: 0,
-            source: ['tcp']
+            source: ['tcp'],
+            _optResByPort: optResByPort
           });
         }
       }
@@ -628,37 +666,50 @@ async function discoverCameras(options = {}) {
   // 3. Probe RTSP OPTIONS/DESCRIBE for discovered hosts that have RTSP port open (or ONVIF)
   const candidates = Array.from(byIp.values());
   await runWithConcurrency(candidates, 16, async cam => {
-    const hasRtspPort = cam.openPorts.includes(554) || cam.openPorts.includes(8554);
-    const port = cam.openPorts.includes(554) ? 554 : (cam.openPorts.includes(8554) ? 8554 : 554);
-    if (!hasRtspPort && !cam.onvif) return;
-    if (!hasRtspPort && cam.onvif) {
-      const open554 = await probeTcpPort(cam.ip, 554, timeoutMs);
-      if (open554) cam.openPorts.push(554);
-      else return;
+    const port = cam.openPorts.includes(554) ? 554 : (cam.openPorts[0] || 554);
+    let prefetchedOptRes = (cam._optResByPort && cam._optResByPort[port]) || '';
+    delete cam._optResByPort;
+
+    if (!cam.openPorts.length) {
+      if (!cam.onvif) return;
+      const probe554 = await probeRtspPort(cam.ip, 554, timeoutMs);
+      if (probe554.rtspResponsive) {
+        cam.openPorts.push(554);
+        cam.rtspPort = 554;
+        prefetchedOptRes = probe554.optRes;
+      } else {
+        cam.rtspResponsive = false;
+        return;
+      }
     }
+
     const rtspInfo = await probeRtspHost(cam.ip, port, {
       brandHint: cam.brand,
       username,
       password,
-      timeoutMs: Math.max(1000, timeoutMs * 2)
+      timeoutMs: Math.max(1000, timeoutMs * 2),
+      prefetchedOptRes
     });
     cam.brand = rtspInfo.brand || cam.brand;
     cam.rtsp = rtspInfo.rtsp;
     cam.rtsp_sub = rtspInfo.rtsp_sub;
+    cam.rtspResponsive = rtspInfo.rtspResponsive;
     cam.rtspVerified = rtspInfo.rtspVerified;
     cam.rtspAuthStatus = rtspInfo.rtspAuthStatus;
     cam.serverBanner = rtspInfo.serverBanner || '';
   });
 
+  const filteredCandidates = candidates.filter(cam => cam.onvif || cam.rtspResponsive);
+
   // Sort by IP numeric order
-  candidates.sort((a, b) => (ipToInt(a.ip) || 0) - (ipToInt(b.ip) || 0));
+  filteredCandidates.sort((a, b) => (ipToInt(a.ip) || 0) - (ipToInt(b.ip) || 0));
 
   return {
     ok: true,
     durationMs: Date.now() - startedAt,
     subnets,
     scannedRange,
-    cameras: candidates
+    cameras: filteredCandidates
   };
 }
 
