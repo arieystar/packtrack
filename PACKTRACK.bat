@@ -296,8 +296,8 @@ if not errorlevel 1 (
   echo   - Mematikan daemon PM2...
   call pm2 kill >nul 2>nul
 )
-echo   - Menghentikan sisa proses Node/FFmpeg di folder ini...
-powershell -NoProfile -Command "$d = '%APP_DIR%'; Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('node.exe','ffmpeg.exe','mediamtx.exe') -and $_.CommandLine -and ($_.CommandLine -like ('*' + $d + '*') -or $_.CommandLine -like '*PM2*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>nul
+echo   - Menghentikan sisa proses Node/FFmpeg/Bridge di folder ini...
+powershell -NoProfile -Command "$d = '%APP_DIR%'; Get-CimInstance Win32_Process | Where-Object { ($_.Name -in @('node.exe','ffmpeg.exe','mediamtx.exe') -and $_.CommandLine -and ($_.CommandLine -like ('*' + $d + '*') -or $_.CommandLine -like '*PM2*')) -or ($_.Name -eq 'powershell.exe' -and $_.CommandLine -and ($_.CommandLine -like '*RegisterRawInputDevices*' -or $_.CommandLine -like '*System.IO.Ports.SerialPort*')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>nul
 call :detect_port
 call :bar 45 "Menghapus aturan Windows Firewall..."
 netsh advfirewall firewall delete rule name="PackTrack Web %APP_PORT%" >nul 2>&1
@@ -374,28 +374,46 @@ goto MAIN_MENU
 
 :U_OPT5
 echo.
-echo PERINGATAN KERAS: Seluruh file/folder PackTrack di "%APP_DIR%"
-echo dan video di "%REC_DIR%" akan DIHAPUS PERMANEN!
-echo (File lain di luar PackTrack tidak akan disentuh.)
+echo PERINGATAN: Seluruh file aplikasi PackTrack di "%APP_DIR%" akan DIHAPUS.
+echo Anda bisa memilih apakah database, config, dan video transaksi ikut dihapus atau disimpan.
 set /p YAKIN5=Ketik HAPUS lalu ENTER untuk melanjutkan: 
 if /i not "%YAKIN5%"=="HAPUS" goto UNINSTALL_MENU
 call :STOP_SERVICES
+set "DEL_DATA=N"
+echo.
+echo Apakah DATABASE RESI, CONFIG, dan VIDEO REKAMAN/EXPORT juga ingin dihapus?
+echo   [Y] Hapus SEMUA (aplikasi + database + config + video rekaman ^& export)
+echo   [N] Simpan DATA (hapus aplikasi saja; database, config ^& video TETAP AMAN)
+set /p DEL_DATA=Pilihan Anda [Y/N] (Default N): 
+set "DEL_PM2_5=N"
 set /p DEL_PM2_5=Hapus juga PM2 global (npm uninstall -g pm2)? Ketik Y/N lalu ENTER [Y/N]: 
 if /i "%DEL_PM2_5%"=="Y" (
   call :bar 60 "Menghapus PM2 global..."
   call npm uninstall -g pm2 pm2-windows-startup
+  if exist "%USERPROFILE%\.pm2" rmdir /s /q "%USERPROFILE%\.pm2" >nul 2>nul
 )
-call :bar 75 "Menghapus seluruh file/folder PackTrack..."
-call :SAFE_RMDIR "%REC_DIR%"
-call :SAFE_RMDIR "%EXP_DIR%"
-for %%D in (node_modules data logs records exports cctv_records config public mediamtx .git) do (
-  if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
+if /i "%DEL_DATA%"=="Y" (
+  call :bar 70 "Menghapus database, config & video rekaman/export..."
+  call :SAFE_RMDIR "%REC_DIR%"
+  call :SAFE_RMDIR "%EXP_DIR%"
+  for %%D in (data records exports cctv_records config) do (
+    if exist "%%D" ( echo   - Menghapus %%D\... & rmdir /s /q "%%D" )
+  )
+) else (
+  echo   [AMAN] Database, config ^& video transaksi tetap disimpan.
 )
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
+call :bar 85 "Menghapus seluruh file aplikasi PackTrack..."
+for %%D in (node_modules logs public fonts mediamtx .git .agents ".bat installer & manual") do (
+  if exist %%D ( echo   - Menghapus %%D... & rmdir /s /q %%D )
+)
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js logger.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
   if exist "%%F" ( echo   - Menghapus %%F... & del /f /q "%%F" )
 )
 call :bar 100 "Uninstall total selesai!"
 echo.
+if /i not "%DEL_DATA%"=="Y" (
+  echo Data transaksi, config, dan video Anda masih tersimpan aman di "%APP_DIR%" / "%REC_DIR%".
+)
 echo Menghapus file installer PackTrack...
 echo Jendela ini akan menutup otomatis setelah penghapusan selesai.
 cd /d "%TEMP%"
