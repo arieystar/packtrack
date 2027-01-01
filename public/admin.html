@@ -46,16 +46,17 @@
     .top {
       background: #111827;
       color: #fff;
-      padding: 9px 16px;
+      padding: 8px 16px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
     .top h1 {
       margin: 0;
-      font-size: 15px;
+      font-size: 14.5px;
+      white-space: nowrap;
     }
 
     .pill {
@@ -63,9 +64,42 @@
       background: #1f2937;
       border: 1px solid #374151;
       padding: 3px 8px;
-      border-radius: 3px;
+      border-radius: 4px;
       font-family: Consolas, monospace;
+      white-space: nowrap;
     }
+
+    .top-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .top-btn {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #e5e7eb;
+      background: #1f2937;
+      border: 1px solid #374151;
+      padding: 4px 9px;
+      border-radius: 4px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .top-btn:hover {
+      background: #374151;
+      border-color: #4b5563;
+      color: #fff;
+    }
+
+    .top-btn.tv { color: #fde68a; }
+    .top-btn.scan { color: #93c5fd; }
+    .top-btn.logs { color: #fca5a5; }
+    .top-btn.csv { color: #86efac; }
 
     .tabs {
       background: #fff;
@@ -540,29 +574,27 @@
 
 <body>
   <div class="top">
-    <h1>PackTrack Admin Lokal <span class="ver-badge" id="verBadge" title="Versi UI">v10.1.0</span></h1>
+    <h1>PackTrack Admin <span class="ver-badge" id="verBadge" title="Versi UI">v10.1.0</span></h1>
     <span class="pill" id="recStatePill">Rekam: --</span>
-    <span class="pill" id="hddInfo">HDD: --</span>
+    <span class="pill" id="hddInfo">Storage: --</span>
     <span class="pill" id="scanTotal">Scan: --</span>
-    <span class="pill" id="licPill" style="cursor:pointer;" onclick="openLicenseModal()" title="Klik untuk lihat ID Perangkat / Aktivasi Lisensi">Lisensi: --</span>
+    <span class="pill stop" id="licPill" style="display:none; cursor:pointer;" onclick="openLicenseModal()" title="Klik untuk Aktivasi Lisensi">Lisensi: BELUM AKTIF</span>
     <span class="pill" id="srvTime">--</span>
-    <span style="margin-left:auto; display:flex; gap:10px; align-items:center;">
-      <a href="/display.html" target="_blank" style="color:#fde68a; font-size:12px; font-weight:600;">Buka Layar TV
-        (/display.html)</a>
-      <a href="/scanner.html" target="_blank" style="color:#93c5fd; font-size:12px;">Scanner Meja</a>
-      <a href="/logs.html" style="color:#fca5a5; font-size:12px; font-weight:600;">Log Sistem</a>
-      <a href="#" onclick="downloadCsvWithPin(event)" style="color:#86efac; font-size:12px;">Download CSV</a>
+    <span class="top-actions">
+      <a class="top-btn tv" href="/display.html" target="_blank" title="Buka Layar TV (/display.html)">Layar TV</a>
+      <a class="top-btn scan" href="/scanner.html" target="_blank" title="Buka Scanner Meja">Scanner</a>
+      <a class="top-btn logs" href="/logs.html" title="Lihat Log Sistem">Log</a>
+      <a class="top-btn csv" href="#" onclick="downloadCsvWithPin(event)" title="Unduh Riwayat Scan CSV">Export CSV</a>
       <button id="btnLockAdmin" onclick="lockAdminSession()"
-        style="display:none; font-size:11.5px; padding:3px 8px; background:#374151; color:#fff; border-color:#4b5563;">Kunci
-        Admin</button>
+        style="display:none; font-size:11.5px; padding:4px 9px; background:#374151; color:#fff; border-color:#4b5563;">Kunci Admin</button>
     </span>
   </div>
 
   <div class="tabs">
-    <button class="tab-btn active" id="tb-resi" onclick="switchTab('resi')">1. Cari Resi &amp; Export MP4</button>
-    <button class="tab-btn" id="tb-manual" onclick="switchTab('manual')">2. Cari Video Manual (Tanpa Resi)</button>
-    <button class="tab-btn" id="tb-storage" onclick="switchTab('storage')">3. Storage, Start/Stop &amp; Jadwal</button>
-    <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">4. Pengaturan Meja &amp; Kamera</button>
+    <button class="tab-btn active" id="tb-resi" onclick="switchTab('resi')">1. Cari Resi</button>
+    <button class="tab-btn" id="tb-manual" onclick="switchTab('manual')">2. Video Manual</button>
+    <button class="tab-btn" id="tb-storage" onclick="switchTab('storage')">3. Storage &amp; Jadwal</button>
+    <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">4. Meja &amp; Kamera</button>
   </div>
 
   <!-- TAB 1: RESI & EXPORT -->
@@ -868,6 +900,17 @@
         <div id="storageMsg" class="msg"></div>
       </div>
     </div>
+
+    <div class="card">
+      <div class="ch">
+        <span>Lisensi &amp; Aktivasi Perangkat</span>
+        <button class="pri" onclick="openLicenseModal()">Kelola / Aktivasi Lisensi</button>
+      </div>
+      <div class="cb" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+        <div id="licCardStatus" style="font-size:13px;">Memuat status lisensi...</div>
+        <div style="font-size:12px; color:#525d6d;">Machine ID: <strong id="licCardMid" style="font-family:Consolas,monospace; color:#111827;">--</strong></div>
+      </div>
+    </div>
   </div>
 
   <!-- TAB 3: PENGATURAN MEJA & KAMERA -->
@@ -1092,8 +1135,10 @@
         updateVersionBadge(d.baseVersion || d.version || 'lama', d.version || 'lama');
         if (d.recording) renderRecordingBanner(d.recording);
         if (d.license) renderLicensePill(d.license);
-        document.getElementById('hddInfo').textContent = d.hdd.usedPct !== null
-          ? 'Storage (' + d.hdd.path + '): ' + d.hdd.usedPct + '% · Sisa ' + d.hdd.freeGb + ' GB' : 'HDD: N/A';
+        const hddEl = document.getElementById('hddInfo');
+        hddEl.textContent = d.hdd.usedPct !== null
+          ? 'Storage: ' + d.hdd.usedPct + '% · ' + d.hdd.freeGb + ' GB bebas' : 'Storage: N/A';
+        hddEl.title = d.hdd.path ? ('Folder rekaman: ' + d.hdd.path) : '';
         document.getElementById('scanTotal').textContent = 'Total Scan: ' + d.totalScans;
         document.getElementById('srvTime').textContent = d.serverTime || '';
         document.getElementById('camHealth').innerHTML = d.cameras.map(c => {
@@ -2255,16 +2300,29 @@
     function renderLicensePill(lic) {
       currentLicenseInfo = lic || null;
       const pill = document.getElementById('licPill');
-      if (!pill || !lic) return;
-      if (!lic.enforced) {
-        pill.className = 'pill std';
-        pill.textContent = 'Lisensi: Internal';
-      } else if (lic.valid) {
-        pill.className = 'pill on';
-        pill.textContent = 'Lisensi: ' + (lic.client || 'Aktif') + (lic.maxCams > 0 ? ' (Max ' + lic.maxCams + ' Cam)' : '');
-      } else {
-        pill.className = 'pill stop';
-        pill.textContent = 'Lisensi: BELUM AKTIF';
+      const cardStatus = document.getElementById('licCardStatus');
+      const cardMid = document.getElementById('licCardMid');
+      if (cardMid && lic) cardMid.textContent = lic.machineId || '--';
+
+      if (pill && lic) {
+        if (lic.enforced && !lic.valid) {
+          pill.style.display = '';
+          pill.className = 'pill stop';
+          pill.textContent = 'Lisensi: BELUM AKTIF';
+        } else {
+          pill.style.display = 'none';
+        }
+      }
+
+      if (cardStatus && lic) {
+        if (!lic.enforced) {
+          cardStatus.innerHTML = '<span style="color:#b45309; font-weight:600;">Mode Internal</span> <span style="color:#525d6d;">(Public Key belum dipasang di license.js)</span>';
+        } else if (lic.valid) {
+          cardStatus.innerHTML = '<span style="color:#15803d; font-weight:600;">✓ Aktif: ' + esc(lic.client) + '</span> · ' + esc(lic.reason) +
+            (lic.maxCams > 0 ? ' · Maks. <strong>' + lic.maxCams + '</strong> kamera fisik' : ' · Unlimited kamera');
+        } else {
+          cardStatus.innerHTML = '<span style="color:#b91c1c; font-weight:600;">✕ ' + esc(lic.reason || 'Belum aktif') + '</span>';
+        }
       }
     }
 
