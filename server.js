@@ -477,7 +477,12 @@ const store = createStore(DATA_DIR);
 function loadSettings() {
   try {
     const raw = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
-    return { ...DEFAULT_SETTINGS, ...raw };
+    const merged = { ...DEFAULT_SETTINGS, ...raw };
+    if (/^c:[\\/]windows[\\/]fonts[\\/]arial\.ttf$/i.test(String(merged.watermark_font || '').trim()) &&
+      fs.existsSync(path.join(__dirname, 'fonts', 'consola.ttf'))) {
+      merged.watermark_font = './fonts/consola.ttf';
+    }
+    return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
