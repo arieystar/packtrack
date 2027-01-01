@@ -231,7 +231,15 @@ try {
       $src = Join-Path $SrcRoot $f
       if (Test-Path $src) {
         Write-Host "    -> $f" -ForegroundColor Gray
-        Copy-Item $src (Join-Path $InstallDir $f) -Force
+        $dst = Join-Path $InstallDir $f
+        if ($f -ieq 'PACKTRACK.bat') {
+          $batRaw = [System.IO.File]::ReadAllText($src, [System.Text.Encoding]::UTF8)
+          $batCrlf = $batRaw -replace "`r?`n", "`r`n"
+          [System.IO.File]::WriteAllText($dst, $batCrlf, [System.Text.UTF8Encoding]::new($false))
+        }
+        else {
+          Copy-Item $src $dst -Force
+        }
       }
     }
     $pubSrc = Join-Path $SrcRoot 'public'
