@@ -196,7 +196,7 @@ function getLicenseStatus() {
     if (fs.existsSync(LICENSE_FILE)) {
       raw = fs.readFileSync(LICENSE_FILE, 'utf8').trim();
     }
-  } catch {}
+  } catch { }
   return verifyLicenseToken(raw);
 }
 

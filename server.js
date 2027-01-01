@@ -390,15 +390,15 @@ function createStore(dataDir) {
           (!Number.isFinite(fromMs) || r.timestamp_ms >= fromMs) &&
           (!Number.isFinite(toMs) || r.timestamp_ms <= toMs)
         ).sort((a, b) => b.timestamp_ms - a.timestamp_ms || b.id - a.id);
-          const safeLimit = Math.max(1, Math.min(500, Number(limit) || 150));
-          const safeOffset = Math.max(0, Number(offset) || 0);
-          return { items: filtered.slice(safeOffset, safeOffset + safeLimit), total: filtered.length };
-        },
-          getLogSummary(nowMs = Date.now()) {
+        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 150));
+        const safeOffset = Math.max(0, Number(offset) || 0);
+        return { items: filtered.slice(safeOffset, safeOffset + safeLimit), total: filtered.length };
+      },
+      getLogSummary(nowMs = Date.now()) {
         const since24h = nowMs - 24 * 60 * 60 * 1000;
-      const counts = { CRITICAL: 0, ERROR: 0, WARN: 0, INFO: 0 };
-      let openIssues = 0;
-      const srcMap = {};
+        const counts = { CRITICAL: 0, ERROR: 0, WARN: 0, INFO: 0 };
+        let openIssues = 0;
+        const srcMap = {};
         for (const r of logState.rows) {
           if (r.timestamp_ms >= since24h && counts[r.level] !== undefined) counts[r.level]++;
           if (r.status === 'open' && ['CRITICAL', 'ERROR', 'WARN'].includes(r.level)) openIssues++;

@@ -406,7 +406,7 @@ call :bar 85 "Menghapus seluruh file aplikasi PackTrack..."
 for %%D in (node_modules logs public fonts mediamtx .git .agents ".bat installer & manual") do (
   if exist %%D ( echo   - Menghapus %%D... & rmdir /s /q %%D )
 )
-for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js shared-logic.js logger.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
+for %%F in (server.js recorder.js cleanup.js serial-bridge.js hid-bridge.js camera-discovery.js license.js shared-logic.js logger.js version.js version.json package.json package-lock.json install.ps1 README.txt BUILD_RELEASE.bat .gitignore) do (
   if exist "%%F" ( echo   - Menghapus %%F... & del /f /q "%%F" )
 )
 call :bar 100 "Uninstall total selesai!"
