@@ -4,7 +4,26 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { getLocalSubnets, discoverCameras } = require('./camera-discovery');
-const { getLicenseStatus, saveLicenseToken } = require('./license');
+const { getLicenseStatus, saveLicenseToken, clearLicenseToken } = require('./license');
+
+const DEMO_DAILY_SCAN_LIMIT = 20;
+const demoScanTracker = { dayKey: '', count: 0 };
+function checkDemoScanQuota() {
+  const lic = getLicenseStatus();
+  if (!lic.demoMode) return { ok: true };
+  const today = formatDateFolder();
+  if (demoScanTracker.dayKey !== today) {
+    demoScanTracker.dayKey = today;
+    demoScanTracker.count = 0;
+  }
+  if (demoScanTracker.count >= DEMO_DAILY_SCAN_LIMIT) {
+    return {
+      ok: false,
+      error: `Batas scan Mode Demo (${DEMO_DAILY_SCAN_LIMIT}/hari) tercapai. Aktivasi lisensi di Admin untuk scan tanpa batas.`
+    };
+  }
+  return { ok: true, track: true };
+}
 
 const {
   LOGS_DIR,
@@ -741,6 +760,7 @@ app.get('/api/display-state', (req, res) => {
     serverTime: fmtLocal(now),
     serverMs: now,
     recording: recState,
+    demoMode: getLicenseStatus().demoMode,
     totalToday: summary.totalToday,
     cameras: cams,
     recentEvents: recentEvents.slice(0, 15),
@@ -1005,6 +1025,15 @@ app.post('/api/license/activate', requireAdmin, (req, res) => {
   });
 });
 
+app.post('/api/license/deactivate', requireAdmin, (req, res) => {
+  const result = clearLicenseToken();
+  res.json({
+    ok: true,
+    message: 'Lisensi dihapus dari perangkat ini. PackTrack kembali ke Mode Demo (maks. 1 kamera).',
+    license: result
+  });
+});
+
 app.post('/api/recording/control', requireAdmin, (req, res) => {
   const reqMode = String((req.body && req.body.mode) || '').trim().toLowerCase();
   if (!['auto', 'on', 'off'].includes(reqMode)) {
@@ -1215,10 +1244,10 @@ app.post('/api/config/cameras', requireAdmin, (req, res) => {
   try {
     const lic = getLicenseStatus();
     const physCnt = cleaned.filter(c => c.enabled && !c.record_from).length;
-    if (lic.enforced && !lic.valid && physCnt > 0) {
+    if (lic.demoMode && physCnt > 1) {
       return res.status(403).json({
         ok: false,
-        error: `Lisensi belum aktif (${lic.reason}). Silakan aktivasi lisensi terlebih dahulu untuk mengaktifkan kamera.`
+        error: `Mode Demo (belum aktivasi): maksimal 1 kamera fisik aktif (terpilih ${physCnt}). Aktivasi lisensi untuk menambah kamera.`
       });
     }
     if (lic.enforced && lic.valid && lic.maxCams > 0 && physCnt > lic.maxCams) {
@@ -1650,6 +1679,13 @@ app.post('/api/scan', (req, res) => {
   }
 
   // 4. Simpan Scan Baru Normal
+  const demoQuota = checkDemoScanQuota();
+  if (!demoQuota.ok) {
+    broadcastEvent({ type: 'invalid', resi, cam_id: cam.id, meja: cam.meja, zona: cam.zona || '', error: demoQuota.error });
+    return res.status(403).json({ ok: false, error: demoQuota.error });
+  }
+  if (demoQuota.track) demoScanTracker.count++;
+
   const newId = store.insertScan({
     resi,
     cam_id: cam.id,
@@ -1881,8 +1917,9 @@ function runFfmpegClipExport({ recTarget, startMs, endMs, outName, exportMode, w
     ];
   } else {
     const fontEsc = fontPath.replace(/\\/g, '/').replace(/:/g, '\\:');
+    const finalWmText = getLicenseStatus().demoMode ? `DEMO VERSION | ${wmRawText}` : wmRawText;
     wmPath = path.join(EXPORT_DIR_SAFE(exportDir), `wm_${tagId}_${Date.now()}.txt`);
-    fs.writeFileSync(wmPath, wmRawText, 'utf8');
+    fs.writeFileSync(wmPath, finalWmText, 'utf8');
     const wmPathEsc = wmPath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
     const fontSize = exportMode === 'wm_720' ? 18 : 22;
     const lineStep = fontSize + 16;

@@ -578,6 +578,7 @@
     <span class="pill on" id="recPill">REKAM: --</span>
     <span class="pill live" id="ssePill">LIVE</span>
     <span class="pill" id="totalPill">Hari Ini: 0</span>
+    <span class="pill" id="demoPill" style="display:none; background:#b45309; border-color:#f59e0b; color:#fff;">DEMO VERSION</span>
     <span class="clock" id="clock">--:--:--</span>
     <div class="ctrl-bar">
       <select id="mejaFilter" onchange="onFilterChange()" title="Filter tampilan per meja">
@@ -815,6 +816,8 @@
           return String(a.id || '').localeCompare(String(b.id || ''), 'id', { numeric: true, sensitivity: 'base' });
         });
       const visibleTotal = visible.reduce((sum, c) => sum + (c.countToday || 0), 0);
+      const demoPill = document.getElementById('demoPill');
+      if (demoPill) demoPill.style.display = stateData.demoMode ? '' : 'none';
       document.getElementById('totalPill').textContent =
         (filterMeja || filterCams.length ? 'Filter Ini: ' + visibleTotal + ' / Total: ' + stateData.totalToday : 'Paket Hari Ini: ' + stateData.totalToday);
 

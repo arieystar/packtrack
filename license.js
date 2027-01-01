@@ -60,18 +60,22 @@ function getMachineId() {
 
 function verifyLicenseToken(rawToken) {
   const machineId = getMachineId();
+  const hasFile = fs.existsSync(LICENSE_FILE);
   const pubKey = String(PUBLIC_KEY_PEM || '').trim();
   if (!pubKey) {
     return {
       ok: true,
       enforced: false,
       valid: true,
+      demoMode: false,
+      hasFile,
       status: 'UNCONFIGURED',
       reason: 'Public Key belum dipasang di license.js (mode internal bebas).',
       machineId,
       client: 'Internal',
       maxCams: 0,
-      expiresAt: ''
+      expiresAt: '',
+      daysLeft: null
     };
   }
 
@@ -81,12 +85,15 @@ function verifyLicenseToken(rawToken) {
       ok: false,
       enforced: true,
       valid: false,
+      demoMode: true,
+      hasFile,
       status: 'MISSING',
       reason: 'Kode aktivasi belum dimasukkan.',
       machineId,
       client: '',
-      maxCams: 0,
-      expiresAt: ''
+      maxCams: 1,
+      expiresAt: '',
+      daysLeft: null
     };
   }
 
@@ -96,12 +103,15 @@ function verifyLicenseToken(rawToken) {
       ok: false,
       enforced: true,
       valid: false,
+      demoMode: true,
+      hasFile,
       status: 'INVALID_FORMAT',
       reason: 'Format kode aktivasi tidak valid (harus diawali PT1.).',
       machineId,
       client: '',
-      maxCams: 0,
-      expiresAt: ''
+      maxCams: 1,
+      expiresAt: '',
+      daysLeft: null
     };
   }
 
@@ -118,12 +128,15 @@ function verifyLicenseToken(rawToken) {
       ok: false,
       enforced: true,
       valid: false,
+      demoMode: true,
+      hasFile,
       status: 'INVALID_SIGNATURE',
       reason: 'Tanda tangan kode aktivasi tidak valid atau kode telah diubah.',
       machineId,
       client: '',
-      maxCams: 0,
-      expiresAt: ''
+      maxCams: 1,
+      expiresAt: '',
+      daysLeft: null
     };
   }
 
@@ -135,12 +148,15 @@ function verifyLicenseToken(rawToken) {
       ok: false,
       enforced: true,
       valid: false,
+      demoMode: true,
+      hasFile,
       status: 'CORRUPT_PAYLOAD',
       reason: 'Isi kode aktivasi rusak.',
       machineId,
       client: '',
-      maxCams: 0,
-      expiresAt: ''
+      maxCams: 1,
+      expiresAt: '',
+      daysLeft: null
     };
   }
 
@@ -150,16 +166,20 @@ function verifyLicenseToken(rawToken) {
       ok: false,
       enforced: true,
       valid: false,
+      demoMode: true,
+      hasFile,
       status: 'MACHINE_MISMATCH',
       reason: `Kode aktivasi ini untuk perangkat ${tokenMid || '?'}, bukan ${machineId}.`,
       machineId,
       client: String(payload.client || ''),
-      maxCams: Number(payload.max_cams) || 0,
-      expiresAt: String(payload.exp || '')
+      maxCams: 1,
+      expiresAt: String(payload.exp || ''),
+      daysLeft: null
     };
   }
 
   const expStr = String(payload.exp || '').trim();
+  let daysLeft = null;
   if (expStr) {
     const expMs = Date.parse(`${expStr}T23:59:59.999Z`);
     if (!Number.isFinite(expMs) || Date.now() > expMs) {
@@ -167,26 +187,33 @@ function verifyLicenseToken(rawToken) {
         ok: false,
         enforced: true,
         valid: false,
+        demoMode: true,
+        hasFile,
         status: 'EXPIRED',
         reason: `Lisensi kedaluwarsa pada ${expStr}.`,
         machineId,
         client: String(payload.client || ''),
-        maxCams: Number(payload.max_cams) || 0,
-        expiresAt: expStr
+        maxCams: 1,
+        expiresAt: expStr,
+        daysLeft: 0
       };
     }
+    daysLeft = Math.max(0, Math.ceil((expMs - Date.now()) / 86400000));
   }
 
   return {
     ok: true,
     enforced: true,
     valid: true,
+    demoMode: false,
+    hasFile,
     status: 'ACTIVE',
     reason: expStr ? `Aktif s/d ${expStr}` : 'Aktif (Lifetime)',
     machineId,
     client: String(payload.client || 'Licensed'),
     maxCams: Math.max(0, Number(payload.max_cams) || 0),
-    expiresAt: expStr
+    expiresAt: expStr,
+    daysLeft
   };
 }
 
@@ -205,7 +232,14 @@ function saveLicenseToken(rawToken) {
   const check = verifyLicenseToken(token);
   if (!check.valid) return check;
   writeFileAtomic(LICENSE_FILE, token + '\n');
-  return check;
+  return { ...check, hasFile: true };
+}
+
+function clearLicenseToken() {
+  try {
+    if (fs.existsSync(LICENSE_FILE)) fs.unlinkSync(LICENSE_FILE);
+  } catch {}
+  return getLicenseStatus();
 }
 
 module.exports = {
@@ -213,5 +247,6 @@ module.exports = {
   getMachineId,
   verifyLicenseToken,
   getLicenseStatus,
-  saveLicenseToken
+  saveLicenseToken,
+  clearLicenseToken
 };

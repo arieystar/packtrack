@@ -277,11 +277,6 @@ function startAllFromDisk() {
   activeSig = cfg.sig;
   lastSharedSig = cfg.sharedSig;
 
-  if (lic.enforced && !lic.valid) {
-    console.warn(`[Recorder ${APP_VERSION}] REKAMAN DIHENTIKAN (Lisensi: ${lic.status}) - ${lic.reason} | Machine ID: ${lic.machineId}`);
-    return;
-  }
-
   if (!cfg.recState.shouldRecord) {
     lastStandbyReason = cfg.recState.reason;
     console.log(`[Recorder ${APP_VERSION}] Rekaman STANDBY/STOP: ${cfg.recState.reason}`);
@@ -290,7 +285,14 @@ function startAllFromDisk() {
 
   lastStandbyReason = '';
   let camsToStart = cfg.validPhysical;
-  if (lic.enforced && lic.valid && lic.maxCams > 0 && camsToStart.length > lic.maxCams) {
+  if (lic.demoMode) {
+    if (camsToStart.length > 1) {
+      console.warn(`[Recorder ${APP_VERSION}] MODE DEMO (${lic.status}): Hanya 1 kamera fisik pertama yang dijalankan (${camsToStart.length} terkonfigurasi). Machine ID: ${lic.machineId}`);
+      camsToStart = camsToStart.slice(0, 1);
+    } else {
+      console.warn(`[Recorder ${APP_VERSION}] MODE DEMO (${lic.status}): Maksimal 1 kamera fisik aktif. Machine ID: ${lic.machineId}`);
+    }
+  } else if (lic.enforced && lic.valid && lic.maxCams > 0 && camsToStart.length > lic.maxCams) {
     console.warn(`[Recorder ${APP_VERSION}] Lisensi membatasi maksimal ${lic.maxCams} kamera fisik (${camsToStart.length} terkonfigurasi). Hanya ${lic.maxCams} kamera pertama yang dijalankan.`);
     camsToStart = camsToStart.slice(0, lic.maxCams);
   }

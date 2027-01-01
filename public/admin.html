@@ -597,6 +597,15 @@
     <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">4. Meja &amp; Kamera</button>
   </div>
 
+  <div id="licGlobalBanner" style="display:none; margin:10px 16px 0; padding:10px 14px; background:#fef2f2; border:1px solid #fca5a5; border-left:5px solid #dc2626; border-radius:6px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+    <div id="licGlobalText" style="font-size:13px; color:#7f1d1d;">
+      <strong id="licGlobalTitle">⚠ PackTrack Mode Demo (Belum Diaktivasi):</strong> <span id="licGlobalReason">Kode aktivasi belum dimasukkan.</span>
+      <span id="licGlobalSub" style="margin-left:6px;">Maks. 1 kamera fisik &amp; 20 scan/hari (+ watermark DEMO pada export).</span>
+      <span style="display:inline-block; margin-left:8px; font-size:12px;">Machine ID: <strong id="licGlobalMid" style="font-family:Consolas,monospace;">--</strong></span>
+    </div>
+    <button id="licGlobalBtn" class="pri" onclick="openLicenseModal()" style="background:#dc2626; border-color:#b91c1c; white-space:nowrap;">Aktivasi Sekarang</button>
+  </div>
+
   <!-- TAB 1: RESI & EXPORT -->
   <div class="pane active" id="pane-resi">
     <div class="card">
@@ -2300,17 +2309,61 @@
     function renderLicensePill(lic) {
       currentLicenseInfo = lic || null;
       const pill = document.getElementById('licPill');
+      const banner = document.getElementById('licGlobalBanner');
+      const bannerText = document.getElementById('licGlobalText');
+      const bannerTitle = document.getElementById('licGlobalTitle');
+      const bannerReason = document.getElementById('licGlobalReason');
+      const bannerSub = document.getElementById('licGlobalSub');
+      const bannerMid = document.getElementById('licGlobalMid');
+      const bannerBtn = document.getElementById('licGlobalBtn');
       const cardStatus = document.getElementById('licCardStatus');
       const cardMid = document.getElementById('licCardMid');
+      const btnDeact = document.getElementById('btnDeactivateLic');
       if (cardMid && lic) cardMid.textContent = lic.machineId || '--';
+      if (bannerMid && lic) bannerMid.textContent = lic.machineId || '--';
+      if (btnDeact && lic) btnDeact.style.display = (lic.enforced && lic.hasFile) ? '' : 'none';
 
       if (pill && lic) {
         if (lic.enforced && !lic.valid) {
           pill.style.display = '';
           pill.className = 'pill stop';
-          pill.textContent = 'Lisensi: BELUM AKTIF';
+          pill.textContent = 'MODE DEMO';
         } else {
           pill.style.display = 'none';
+        }
+      }
+
+      if (banner && lic) {
+        if (lic.enforced && !lic.valid) {
+          banner.style.display = 'flex';
+          banner.style.background = '#fef2f2';
+          banner.style.borderColor = '#fca5a5';
+          banner.style.borderLeftColor = '#dc2626';
+          if (bannerText) bannerText.style.color = '#7f1d1d';
+          if (bannerTitle) bannerTitle.textContent = '⚠ PackTrack Mode Demo (Belum Diaktivasi):';
+          if (bannerReason) bannerReason.textContent = lic.reason || 'Kode aktivasi belum dimasukkan.';
+          if (bannerSub) bannerSub.textContent = 'Maks. 1 kamera fisik & 20 scan/hari (+ watermark DEMO pada export).';
+          if (bannerBtn) {
+            bannerBtn.textContent = 'Aktivasi Sekarang';
+            bannerBtn.style.background = '#dc2626';
+            bannerBtn.style.borderColor = '#b91c1c';
+          }
+        } else if (lic.enforced && lic.valid && lic.daysLeft !== null && lic.daysLeft <= 7) {
+          banner.style.display = 'flex';
+          banner.style.background = '#fffbeb';
+          banner.style.borderColor = '#fcd34d';
+          banner.style.borderLeftColor = '#d97706';
+          if (bannerText) bannerText.style.color = '#78350f';
+          if (bannerTitle) bannerTitle.textContent = '⚠ Masa Berlaku Lisensi Hampir Habis:';
+          if (bannerReason) bannerReason.textContent = 'Tersisa ' + lic.daysLeft + ' hari (berakhir ' + lic.expiresAt + ').';
+          if (bannerSub) bannerSub.textContent = 'Segera perpanjang agar tidak turun ke Mode Demo.';
+          if (bannerBtn) {
+            bannerBtn.textContent = 'Perpanjang Lisensi';
+            bannerBtn.style.background = '#d97706';
+            bannerBtn.style.borderColor = '#b45309';
+          }
+        } else {
+          banner.style.display = 'none';
         }
       }
 
@@ -2382,6 +2435,20 @@
           return;
         }
         document.getElementById('licTokenInput').value = '';
+        showMsg('licMsg', true, d.message);
+        if (d.license) renderLicensePill(d.license);
+        openLicenseModal();
+      } catch (err) {
+        showMsg('licMsg', false, 'Gagal menghubungi server: ' + err.message);
+      }
+    }
+
+    async function deactivateLicense() {
+      if (!confirm('Hapus lisensi dari perangkat ini? PackTrack akan kembali ke Mode Demo (maks. 1 kamera & 20 scan/hari).')) return;
+      try {
+        const r = await fetch('/api/license/deactivate', { method: 'POST' });
+        const d = await r.json();
+        if (!d.ok) return showMsg('licMsg', false, d.error || 'Gagal menghapus lisensi.');
         showMsg('licMsg', true, d.message);
         if (d.license) renderLicensePill(d.license);
         openLicenseModal();
@@ -2614,9 +2681,12 @@
           <textarea id="licTokenInput" rows="3" placeholder="PT1.eyJ2IjoxLC..." style="width:100%; font-family:Consolas,monospace; font-size:11.5px; padding:7px; border:1px solid #d0d5dd; border-radius:5px;"></textarea>
         </div>
         <div id="licMsg" class="msg" style="margin-top:0;"></div>
-        <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #e5e7eb; padding-top:8px;">
-          <button onclick="closeLicenseModal()">Tutup</button>
-          <button class="pri" onclick="activateLicense()">Aktifkan Lisensi</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button id="btnDeactivateLic" class="del" style="display:none;" onclick="deactivateLicense()">Hapus Lisensi</button>
+          <div style="display:flex; gap:8px; margin-left:auto;">
+            <button onclick="closeLicenseModal()">Tutup</button>
+            <button class="pri" onclick="activateLicense()">Aktifkan Lisensi</button>
+          </div>
         </div>
       </div>
     </div>
