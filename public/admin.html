@@ -544,6 +544,7 @@
     <span class="pill" id="recStatePill">Rekam: --</span>
     <span class="pill" id="hddInfo">HDD: --</span>
     <span class="pill" id="scanTotal">Scan: --</span>
+    <span class="pill" id="licPill" style="cursor:pointer;" onclick="openLicenseModal()" title="Klik untuk lihat ID Perangkat / Aktivasi Lisensi">Lisensi: --</span>
     <span class="pill" id="srvTime">--</span>
     <span style="margin-left:auto; display:flex; gap:10px; align-items:center;">
       <a href="/display.html" target="_blank" style="color:#fde68a; font-size:12px; font-weight:600;">Buka Layar TV
@@ -1090,6 +1091,7 @@
         const r = await fetch('/api/status'); const d = await r.json();
         updateVersionBadge(d.baseVersion || d.version || 'lama', d.version || 'lama');
         if (d.recording) renderRecordingBanner(d.recording);
+        if (d.license) renderLicensePill(d.license);
         document.getElementById('hddInfo').textContent = d.hdd.usedPct !== null
           ? 'Storage (' + d.hdd.path + '): ' + d.hdd.usedPct + '% · Sisa ' + d.hdd.freeGb + ' GB' : 'HDD: N/A';
         document.getElementById('scanTotal').textContent = 'Total Scan: ' + d.totalScans;
@@ -1591,6 +1593,7 @@
         document.getElementById('setRepackKw').value = cfgSettings.repack_keyword || 'REPACK';
         toggleSchedInputs();
         if (d.recording) renderRecordingBanner(d.recording);
+        if (d.license) renderLicensePill(d.license);
 
         const curRec = String(cfgSettings.record_root || '').toUpperCase();
         const drives = d.drives || [];
@@ -1683,6 +1686,7 @@
           document.getElementById('btnLockAdmin').style.display = 'none';
         }
         if (d.recording) renderRecordingBanner(d.recording);
+        if (d.license) renderLicensePill(d.license);
         loadStatus(); loadConfig();
       }
     }
@@ -2189,7 +2193,7 @@
 
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal'].forEach(id => {
+      ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal', 'licenseModal'].forEach(id => {
         const el = document.getElementById(id);
         if (el && el.classList.contains('open')) el.classList.remove('open');
       });
@@ -2242,6 +2246,89 @@
       } finally {
         btn.disabled = false;
         btn.textContent = '↻ Ambil Ulang Foto';
+      }
+    }
+
+    // ===== LISENSI & AKTIVASI PERANGKAT =====
+    let currentLicenseInfo = null;
+
+    function renderLicensePill(lic) {
+      currentLicenseInfo = lic || null;
+      const pill = document.getElementById('licPill');
+      if (!pill || !lic) return;
+      if (!lic.enforced) {
+        pill.className = 'pill std';
+        pill.textContent = 'Lisensi: Internal';
+      } else if (lic.valid) {
+        pill.className = 'pill on';
+        pill.textContent = 'Lisensi: ' + (lic.client || 'Aktif') + (lic.maxCams > 0 ? ' (Max ' + lic.maxCams + ' Cam)' : '');
+      } else {
+        pill.className = 'pill stop';
+        pill.textContent = 'Lisensi: BELUM AKTIF';
+      }
+    }
+
+    async function openLicenseModal() {
+      document.getElementById('licenseModal').classList.add('open');
+      document.getElementById('licMsg').className = 'msg';
+      try {
+        const r = await fetch('/api/license');
+        const d = await r.json();
+        if (d.ok && d.license) {
+          renderLicensePill(d.license);
+          const lic = d.license;
+          document.getElementById('licMachineId').value = lic.machineId || '';
+          const statusEl = document.getElementById('licStatusText');
+          if (!lic.enforced) {
+            statusEl.innerHTML = '<span style="color:#b45309; font-weight:600;">Mode Internal (Public Key belum dipasang di license.js)</span>';
+          } else if (lic.valid) {
+            statusEl.innerHTML = '<span style="color:#15803d; font-weight:600;">✓ ' + esc(lic.client) + ' — ' + esc(lic.reason) +
+              (lic.maxCams > 0 ? ' (Maks. ' + lic.maxCams + ' kamera fisik)' : ' (Unlimited kamera)') + '</span>';
+          } else {
+            statusEl.innerHTML = '<span style="color:#b91c1c; font-weight:600;">✕ ' + esc(lic.reason || 'Belum aktif') + '</span>';
+          }
+        }
+      } catch (err) {
+        showMsg('licMsg', false, 'Gagal memuat status lisensi: ' + err.message);
+      }
+    }
+
+    function closeLicenseModal() {
+      document.getElementById('licenseModal').classList.remove('open');
+    }
+
+    function copyMachineId() {
+      const inp = document.getElementById('licMachineId');
+      if (!inp || !inp.value) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(inp.value).then(() => showMsg('licMsg', true, 'Machine ID disalin: ' + inp.value));
+      } else {
+        inp.select();
+        document.execCommand('copy');
+        showMsg('licMsg', true, 'Machine ID disalin: ' + inp.value);
+      }
+    }
+
+    async function activateLicense() {
+      const token = (document.getElementById('licTokenInput').value || '').trim();
+      if (!token) return showMsg('licMsg', false, 'Tempel kode aktivasi (PT1....) terlebih dahulu.');
+      try {
+        const r = await fetch('/api/license/activate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          showMsg('licMsg', false, d.error || 'Aktivasi gagal.');
+          return;
+        }
+        document.getElementById('licTokenInput').value = '';
+        showMsg('licMsg', true, d.message);
+        if (d.license) renderLicensePill(d.license);
+        openLicenseModal();
+      } catch (err) {
+        showMsg('licMsg', false, 'Gagal menghubungi server: ' + err.message);
       }
     }
   </script>
@@ -2440,6 +2527,38 @@
         <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #e5e7eb; padding-top:10px;">
           <button onclick="closeFolderPicker()">Batal</button>
           <button id="fpBtnSelect" class="pri" onclick="confirmFolderPicker()">Pilih Folder Ini</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lisensi & Aktivasi -->
+  <div id="licenseModal" class="modal-bg" onclick="if(event.target===this) closeLicenseModal()">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="ch">
+        <span>Lisensi &amp; Aktivasi Perangkat</span>
+        <button onclick="closeLicenseModal()" style="padding:2px 8px;">✕</button>
+      </div>
+      <div class="cb" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field" style="margin-bottom:0;">
+          <label>Status Lisensi Saat Ini</label>
+          <div id="licStatusText" style="padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12.5px;">--</div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>Machine ID Perangkat Ini (kirim ke pembuat untuk aktivasi)</label>
+          <div style="display:flex; gap:6px;">
+            <input id="licMachineId" type="text" readonly style="font-family:Consolas,monospace; font-weight:700; background:#f3f4f6;">
+            <button onclick="copyMachineId()">Salin</button>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>Tempel Kode Aktivasi (format: PT1....)</label>
+          <textarea id="licTokenInput" rows="3" placeholder="PT1.eyJ2IjoxLC..." style="width:100%; font-family:Consolas,monospace; font-size:11.5px; padding:7px; border:1px solid #d0d5dd; border-radius:5px;"></textarea>
+        </div>
+        <div id="licMsg" class="msg" style="margin-top:0;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button onclick="closeLicenseModal()">Tutup</button>
+          <button class="pri" onclick="activateLicense()">Aktifkan Lisensi</button>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ const { spawn } = require('child_process');
 const { APP_VERSION } = require('./version');
 const { evaluateRecordingState, resolveRecordSource, maskRtspUrl, normalizeMac, extractIpFromRtsp, getArpTableSync } = require('./shared-logic');
 const { logWorkerEvent } = require('./logger');
+const { getLicenseStatus } = require('./license');
 const CONFIG_PATH = path.join(__dirname, 'config', 'cameras.json');
 const SETTINGS_PATH = path.join(__dirname, 'config', 'settings.json');
 const DEFAULT_RECORD_ROOT = './records';
@@ -65,11 +66,13 @@ function loadConfigState() {
     return { id: c.id, meja: c.meja, record_from: src.sourceId, ok: src.ok, error: src.error };
   });
 
+  const lic = getLicenseStatus();
   // Signature hanya memuat kamera fisik yang menarik RTSP agar edit label/pos sharing tidak memutus rekaman!
   const sig = JSON.stringify({
     shouldRecord: recState.shouldRecord,
     recordRoot,
     segMin,
+    licSig: `${lic.enforced}:${lic.valid}:${lic.status}:${lic.maxCams}`,
     cameras: validPhysical.map(c => ({ id: c.id, rtsp: c.rtsp }))
   });
   const sharedSig = JSON.stringify(sharedDetails);
@@ -269,9 +272,15 @@ function stopAllChildren() {
 
 function startAllFromDisk() {
   failCounts.clear();
+  const lic = getLicenseStatus();
   const cfg = loadConfigState();
   activeSig = cfg.sig;
   lastSharedSig = cfg.sharedSig;
+
+  if (lic.enforced && !lic.valid) {
+    console.warn(`[Recorder ${APP_VERSION}] REKAMAN DIHENTIKAN (Lisensi: ${lic.status}) - ${lic.reason} | Machine ID: ${lic.machineId}`);
+    return;
+  }
 
   if (!cfg.recState.shouldRecord) {
     lastStandbyReason = cfg.recState.reason;
@@ -280,14 +289,19 @@ function startAllFromDisk() {
   }
 
   lastStandbyReason = '';
-  if (cfg.validPhysical.length === 0) {
+  let camsToStart = cfg.validPhysical;
+  if (lic.enforced && lic.valid && lic.maxCams > 0 && camsToStart.length > lic.maxCams) {
+    console.warn(`[Recorder ${APP_VERSION}] Lisensi membatasi maksimal ${lic.maxCams} kamera fisik (${camsToStart.length} terkonfigurasi). Hanya ${lic.maxCams} kamera pertama yang dijalankan.`);
+    camsToStart = camsToStart.slice(0, lic.maxCams);
+  }
+  if (camsToStart.length === 0) {
     console.warn(`[Recorder ${APP_VERSION}] Belum ada kamera fisik aktif dengan URL RTSP di config/cameras.json. Menunggu perubahan config...`);
     logSharedInfo(cfg);
     return;
   }
-  console.log(`[Recorder ${APP_VERSION}] Memulai ${cfg.validPhysical.length} kamera fisik (${cfg.recState.reason}) -> ${cfg.recordRoot} (.mkv / ${cfg.segSec}s)`);
+  console.log(`[Recorder ${APP_VERSION}] Memulai ${camsToStart.length} kamera fisik (${cfg.recState.reason}) -> ${cfg.recordRoot} (.mkv / ${cfg.segSec}s)`);
   logSharedInfo(cfg);
-  cfg.validPhysical.forEach(c => startCamera(c, cfg.recordRoot, cfg.segSec, cfg.sig));
+  camsToStart.forEach(c => startCamera(c, cfg.recordRoot, cfg.segSec, cfg.sig));
 }
 
 function checkConfigReload() {

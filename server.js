@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { getLocalSubnets, discoverCameras } = require('./camera-discovery');
+const { getLicenseStatus, saveLicenseToken } = require('./license');
 
 const {
   LOGS_DIR,
@@ -981,8 +982,26 @@ app.get('/api/config', requireAdmin, (req, res) => {
     dbEngine: store.engine,
     settings: maskedSettings,
     recording: evaluateRecordingState(settings, new Date()),
+    license: getLicenseStatus(),
     cameras: maskedCams,
     drives: listAvailableDrives()
+  });
+});
+
+app.get('/api/license', requireAdmin, (req, res) => {
+  res.json({ ok: true, license: getLicenseStatus() });
+});
+
+app.post('/api/license/activate', requireAdmin, (req, res) => {
+  const token = String((req.body && req.body.token) || '').trim();
+  const result = saveLicenseToken(token);
+  if (!result.valid) {
+    return res.status(400).json({ ok: false, error: result.reason, license: result });
+  }
+  res.json({
+    ok: true,
+    message: `Lisensi aktif untuk ${result.client} (${result.reason}). Recorder otomatis sync dalam ±5 detik.`,
+    license: result
   });
 });
 
@@ -1194,8 +1213,21 @@ app.post('/api/config/cameras', requireAdmin, (req, res) => {
   }
 
   try {
-    writeFileAtomic(CONFIG_PATH, JSON.stringify(cleaned, null, 2));
+    const lic = getLicenseStatus();
     const physCnt = cleaned.filter(c => c.enabled && !c.record_from).length;
+    if (lic.enforced && !lic.valid && physCnt > 0) {
+      return res.status(403).json({
+        ok: false,
+        error: `Lisensi belum aktif (${lic.reason}). Silakan aktivasi lisensi terlebih dahulu untuk mengaktifkan kamera.`
+      });
+    }
+    if (lic.enforced && lic.valid && lic.maxCams > 0 && physCnt > lic.maxCams) {
+      return res.status(403).json({
+        ok: false,
+        error: `Lisensi Anda maksimal ${lic.maxCams} kamera fisik aktif (terpilih ${physCnt}).`
+      });
+    }
+    writeFileAtomic(CONFIG_PATH, JSON.stringify(cleaned, null, 2));
     const shareCnt = cleaned.filter(c => c.enabled && c.record_from).length;
     res.json({
       ok: true,
