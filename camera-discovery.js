@@ -513,6 +513,10 @@ async function probeRtspHost(ip, port, { brandHint = '', username = '', password
         rtspVerified = true;
         break;
       }
+      // Stop immediately on 401 after auth attempt to avoid triggering camera account lockout
+      if (test.status === 401) {
+        break;
+      }
     }
   }
 
