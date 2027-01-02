@@ -96,10 +96,21 @@
       color: #fff;
     }
 
-    .top-btn.tv { color: #fde68a; }
-    .top-btn.scan { color: #93c5fd; }
-    .top-btn.logs { color: #fca5a5; }
-    .top-btn.csv { color: #86efac; }
+    .top-btn.tv {
+      color: #fde68a;
+    }
+
+    .top-btn.scan {
+      color: #93c5fd;
+    }
+
+    .top-btn.logs {
+      color: #fca5a5;
+    }
+
+    .top-btn.csv {
+      color: #86efac;
+    }
 
     .tabs {
       background: #fff;
@@ -578,7 +589,8 @@
     <span class="pill" id="recStatePill">Rekam: --</span>
     <span class="pill" id="hddInfo">Storage: --</span>
     <span class="pill" id="scanTotal">Scan: --</span>
-    <span class="pill stop" id="licPill" style="display:none; cursor:pointer;" onclick="openLicenseModal()" title="Klik untuk Aktivasi Lisensi">Lisensi: BELUM AKTIF</span>
+    <span class="pill stop" id="licPill" style="display:none; cursor:pointer;" onclick="openLicenseModal()"
+      title="Klik untuk Aktivasi Lisensi">Lisensi: BELUM AKTIF</span>
     <span class="pill" id="srvTime">--</span>
     <span class="top-actions">
       <a class="top-btn tv" href="/display.html" target="_blank" title="Buka Layar TV (/display.html)">Layar TV</a>
@@ -586,7 +598,8 @@
       <a class="top-btn logs" href="/logs.html" title="Lihat Log Sistem">Log</a>
       <a class="top-btn csv" href="#" onclick="downloadCsvWithPin(event)" title="Unduh Riwayat Scan CSV">Export CSV</a>
       <button id="btnLockAdmin" onclick="lockAdminSession()"
-        style="display:none; font-size:11.5px; padding:4px 9px; background:#374151; color:#fff; border-color:#4b5563;">Kunci Admin</button>
+        style="display:none; font-size:11.5px; padding:4px 9px; background:#374151; color:#fff; border-color:#4b5563;">Kunci
+        Admin</button>
     </span>
   </div>
 
@@ -597,13 +610,18 @@
     <button class="tab-btn" id="tb-cams" onclick="switchTab('cams')">4. Meja &amp; Kamera</button>
   </div>
 
-  <div id="licGlobalBanner" style="display:none; margin:10px 16px 0; padding:10px 14px; background:#fef2f2; border:1px solid #fca5a5; border-left:5px solid #dc2626; border-radius:6px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+  <div id="licGlobalBanner"
+    style="display:none; margin:10px 16px 0; padding:10px 14px; background:#fef2f2; border:1px solid #fca5a5; border-left:5px solid #dc2626; border-radius:6px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
     <div id="licGlobalText" style="font-size:13px; color:#7f1d1d;">
-      <strong id="licGlobalTitle">⚠ PackTrack Mode Demo (Belum Diaktivasi):</strong> <span id="licGlobalReason">Kode aktivasi belum dimasukkan.</span>
-      <span id="licGlobalSub" style="margin-left:6px;">Maks. 1 kamera fisik &amp; 20 scan/hari (+ watermark DEMO pada export).</span>
-      <span style="display:inline-block; margin-left:8px; font-size:12px;">Machine ID: <strong id="licGlobalMid" style="font-family:Consolas,monospace;">--</strong></span>
+      <strong id="licGlobalTitle">⚠ PackTrack Mode Demo (Belum Diaktivasi):</strong> <span id="licGlobalReason">Kode
+        aktivasi belum dimasukkan.</span>
+      <span id="licGlobalSub" style="margin-left:6px;">Maks. 1 kamera fisik &amp; 20 scan/hari (+ watermark DEMO pada
+        export).</span>
+      <span style="display:inline-block; margin-left:8px; font-size:12px;">Machine ID: <strong id="licGlobalMid"
+          style="font-family:Consolas,monospace;">--</strong></span>
     </div>
-    <button id="licGlobalBtn" class="pri" onclick="openLicenseModal()" style="background:#dc2626; border-color:#b91c1c; white-space:nowrap;">Aktivasi Sekarang</button>
+    <button id="licGlobalBtn" class="pri" onclick="openLicenseModal()"
+      style="background:#dc2626; border-color:#b91c1c; white-space:nowrap;">Aktivasi Sekarang</button>
   </div>
 
   <!-- TAB 1: RESI & EXPORT -->
@@ -628,7 +646,9 @@
         <div class="ch">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>Daftar Resi Tersimpan</span>
-            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();" style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada scan baru — Refresh</button>
+            <button id="btnNewScanToast" onclick="loadStatus(); loadScans();"
+              style="display:none; font-size:11.5px; padding:3px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-weight:600;">Ada
+              scan baru — Refresh</button>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <input id="q" type="text" placeholder="Cari no resi / catatan..." oninput="debouncedLoad()"
@@ -915,9 +935,11 @@
         <span>Lisensi &amp; Aktivasi Perangkat</span>
         <button class="pri" onclick="openLicenseModal()">Kelola / Aktivasi Lisensi</button>
       </div>
-      <div class="cb" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+      <div class="cb"
+        style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
         <div id="licCardStatus" style="font-size:13px;">Memuat status lisensi...</div>
-        <div style="font-size:12px; color:#525d6d;">Machine ID: <strong id="licCardMid" style="font-family:Consolas,monospace; color:#111827;">--</strong></div>
+        <div style="font-size:12px; color:#525d6d;">Machine ID: <strong id="licCardMid"
+            style="font-family:Consolas,monospace; color:#111827;">--</strong></div>
       </div>
     </div>
   </div>
@@ -951,7 +973,9 @@
               <th>Zona / Nama Pos</th>
               <th>Sumber Video</th>
               <th>Koneksi Kamera (IP / RTSP)</th>
-              <th title="Opsional: hanya untuk scanner mode keyboard prefix (tidak perlu untuk USB HID Pairing / Serial COM)">Prefix (Opsional)</th>
+              <th
+                title="Opsional: hanya untuk scanner mode keyboard prefix (tidak perlu untuk USB HID Pairing / Serial COM)">
+                Prefix (Opsional)</th>
               <th>Framing</th>
               <th>Hapus</th>
             </tr>
@@ -1191,6 +1215,9 @@
           if (mvCam.innerHTML !== mvOpts) {
             mvCam.innerHTML = mvOpts;
             if (curMv) mvCam.value = curMv;
+            else if (mvCam.value && document.getElementById('pane-manual').classList.contains('active')) {
+              loadManualSegments();
+            }
           }
         }
       } catch {
@@ -1306,10 +1333,12 @@
           return;
         }
         listEl.innerHTML = d.segments.map(s => {
+          const stDate = s.startText.slice(0, 10);
           const stTime = s.startText.slice(11, 19);
           const endTime = s.endText.slice(11, 19);
-          return '<div class="folder-row" onclick="pickManualSegment(\'' + esc(stTime) + '\')">' +
-            '<span style="font-family:Consolas,monospace; font-weight:600; color:#1d4ed8;">' + esc(stTime) + ' – ' + esc(endTime) + '</span>' +
+          const dateTag = (stDate && stDate !== dateVal) ? (stDate + ' ') : '';
+          return '<div class="folder-row" onclick="pickManualSegment(\'' + esc(stDate) + '\',\'' + esc(stTime) + '\')">' +
+            '<span style="font-family:Consolas,monospace; font-weight:600; color:#1d4ed8;">' + esc(dateTag + stTime + ' – ' + endTime) + '</span>' +
             '<span style="font-size:11.5px; color:#525d6d; margin-left:auto;">' + s.sizeMb + ' MB</span>' +
             '</div>';
         }).join('');
@@ -1318,10 +1347,12 @@
       }
     }
 
-    function pickManualSegment(timeStr) {
+    function pickManualSegment(dateStr, timeStr) {
+      const dInp = document.getElementById('mvDate');
       const inp = document.getElementById('mvStartTime');
+      if (dInp && dateStr) dInp.value = dateStr;
       if (inp) inp.value = timeStr;
-      showMsg('mvMsg', true, 'Jam mulai diisi ke ' + timeStr + '. Atur detik/durasi lalu klik "Potong & Putar Video".');
+      showMsg('mvMsg', true, 'Tanggal/Jam mulai diisi ke ' + (dateStr ? dateStr + ' ' : '') + timeStr + '. Atur durasi lalu klik "Potong & Putar Video".');
     }
 
     async function runManualVideoCut() {
@@ -1603,1051 +1634,1101 @@
       });
       const d = await r.json();
       if (d.ok) {
-        targetRow.status = d.status; targetRow.note = d.note;
-        const row = scansData.find(x => x.id === targetId);
-        if (row) { row.status = d.status; row.note = d.note; }
-        renderRows();
-        if (activeRow && activeRow.id === targetId) {
-          const sm = document.getElementById('saveMsg');
-          if (sm) { sm.textContent = 'Tersimpan!'; setTimeout(() => { sm.textContent = ''; }, 2000); }
+        const sm = document.getElementById('saveMsg');
+        try {
+          const r = await fetch('/api/scans/' + targetId, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              status: document.getElementById('caseStatus').value,
+              note: document.getElementById('caseNote').value
+            })
+          });
+          const d = await r.json();
+          if (!d.ok) {
+            if (sm) { sm.style.color = '#b91c1c'; sm.textContent = d.error || 'Gagal menyimpan status.'; }
+            return;
+          }
+          targetRow.status = d.status; targetRow.note = d.note;
+          const row = scansData.find(x => x.id === targetId);
+          if (row) { row.status = d.status; row.note = d.note; }
+          renderRows();
+          if (activeRow && activeRow.id === targetId) {
+            const sm = document.getElementById('saveMsg');
+            if (sm) { sm.textContent = 'Tersimpan!'; setTimeout(() => { sm.textContent = ''; }, 2000); }
+            const sm2 = document.getElementById('saveMsg');
+            if (sm2) { sm2.style.color = '#15803d'; sm2.textContent = 'Tersimpan!'; setTimeout(() => { if (sm2.textContent === 'Tersimpan!') sm2.textContent = ''; }, 2000); }
+          }
+        } catch (err) {
+          if (sm) { sm.style.color = '#b91c1c'; sm.textContent = 'Gagal terhubung: ' + err.message; }
         }
       }
-    }
-    async function deleteScan() {
-      if (!activeRow) return;
-      if (!confirm('Hapus data resi "' + activeRow.resi + '" beserta file MP4 exportnya?')) return;
-      const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
-      const d = await r.json();
-      if (d.ok) {
-        activeRow = null;
-        document.getElementById('detailBox').innerHTML = '<em>Data berhasil dihapus.</em>';
-        loadStatus(); loadScans();
-      }
-    }
-
-    // ===== TAB 2 & 3: LIVE CONFIG (STORAGE & CAMERAS) =====
-    async function loadConfig() {
-      try {
-        const r = await fetch('/api/config'); const d = await r.json();
-        cfgSettings = d.settings || {};
-        cfgCameras = d.cameras || [];
-        document.getElementById('setRecRoot').value = cfgSettings.record_root || '';
-        document.getElementById('setExpDir').value = cfgSettings.export_dir || './exports';
-        document.getElementById('setSegMin').value = cfgSettings.segment_minutes || 15;
-        document.getElementById('setMaxPct').value = cfgSettings.max_usage_pct || 85;
-        document.getElementById('setTgtPct').value = cfgSettings.target_usage_pct || 80;
-        document.getElementById('setExpRetDays').value = cfgSettings.export_retention_days || 30;
-        document.getElementById('setAdminPin').value = cfgSettings.admin_pin || '';
-        document.getElementById('setFont').value = cfgSettings.watermark_font || '';
-        document.getElementById('setSchedEn').checked = Boolean(cfgSettings.schedule_enabled);
-        document.getElementById('setSchedStart').value = cfgSettings.schedule_start || '08:00';
-        document.getElementById('setSchedEnd').value = cfgSettings.schedule_end || '17:30';
-        const activeDays = Array.isArray(cfgSettings.schedule_days) ? cfgSettings.schedule_days.map(Number) : [1, 2, 3, 4, 5, 6];
-        document.querySelectorAll('.sched-day').forEach(cb => {
-          cb.checked = activeDays.includes(Number(cb.value));
-        });
-        document.getElementById('setDupCheck').checked = cfgSettings.duplicate_check !== false;
-        document.getElementById('setDupDeb').value = cfgSettings.dup_debounce_sec !== undefined ? cfgSettings.dup_debounce_sec : 5;
-        document.getElementById('setMinResi').value = cfgSettings.min_resi_length || 5;
-        document.getElementById('setMaxResi').value = cfgSettings.max_resi_length || 35;
-        document.getElementById('setRejectPrefixes').value = cfgSettings.reject_prefixes || '';
-        document.getElementById('setRepackKw').value = cfgSettings.repack_keyword || 'REPACK';
-        toggleSchedInputs();
-        if (d.recording) renderRecordingBanner(d.recording);
-        if (d.license) renderLicensePill(d.license);
-
-        const curRec = String(cfgSettings.record_root || '').toUpperCase();
-        const drives = d.drives || [];
-        window._drivesTargets = [];
-        document.getElementById('drivesGrid').innerHTML = drives.length ? drives.map(dr => {
-          const isAct = curRec.startsWith(dr.mount.toUpperCase());
-          const targetPath = dr.mount.endsWith('/') ? dr.mount + 'cctv_records' : dr.mount + '/cctv_records';
-          const dIdx = window._drivesTargets.push(targetPath) - 1;
-          return '<div class="drive-card ' + (isAct ? 'active' : '') + '">' +
-            '<div style="display:flex; justify-content:space-between; align-items:center;">' +
-            '<strong>Drive ' + esc(dr.label) + '</strong>' +
-            '<span style="font-size:11px;">' + dr.usedPct + '% terpakai</span></div>' +
-            '<div class="bar"><div class="bar-fill" style="width:' + Math.min(100, dr.usedPct) + '%"></div></div>' +
-            '<div style="font-size:11.5px; color:#525d6d; margin-bottom:7px;">Sisa <strong>' + dr.freeGb + ' GB</strong> dari ' + dr.totalGb + ' GB</div>' +
-            '<button class="' + (isAct ? 'ok' : '') + '" onclick="pickDrive(window._drivesTargets[' + dIdx + '])">' +
-            (isAct ? 'Sedang Dipakai' : 'Pilih ' + esc(targetPath)) + '</button></div>';
-        }).join('') : '<em>Tidak ada drive terdeteksi otomatis. Ketik path manual di bawah.</em>';
-
-        renderCamEditTable();
-        cfgDirty = false;
-      } catch (e) {
-        showMsg('storageMsg', false, 'Gagal memuat konfigurasi dari server.');
-      }
-    }
-
-    function pickDrive(p) {
-      document.getElementById('setRecRoot').value = p;
-      showMsg('storageMsg', true, 'Path diubah ke ' + p + ' — klik "Tes & Buat Folder" atau "Simpan Pengaturan Storage".');
-    }
-
-    function showMsg(elId, ok, text) {
-      const el = document.getElementById(elId);
-      el.className = 'msg ' + (ok ? 'ok' : 'err');
-      el.textContent = text;
-    }
-
-    async function testStoragePath(inputId) {
-      const p = document.getElementById(inputId).value.trim();
-      const r = await fetch('/api/storage/test', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: p })
-      });
-      const d = await r.json();
-      if (d.ok) {
-        showMsg('storageMsg', true, 'SUKSES! Folder siap ditulisi: ' + d.resolved + (d.freeGb !== null ? ' (Sisa ' + d.freeGb + ' GB / ' + d.totalGb + ' GB)' : ''));
-      } else {
-        showMsg('storageMsg', false, d.error);
-      }
-    }
-
-    async function saveStorageSettings(msgTargetId = 'storageMsg') {
-      const selectedDays = [...document.querySelectorAll('.sched-day:checked')].map(cb => Number(cb.value));
-      const schedEn = document.getElementById('setSchedEn').checked;
-      const payload = {
-        port: cfgSettings.port || 3000,
-        record_root: document.getElementById('setRecRoot').value.trim(),
-        export_dir: document.getElementById('setExpDir').value.trim(),
-        segment_minutes: Number(document.getElementById('setSegMin').value),
-        max_usage_pct: Number(document.getElementById('setMaxPct').value),
-        target_usage_pct: Number(document.getElementById('setTgtPct').value),
-        watermark_font: document.getElementById('setFont').value.trim(),
-        recording_mode: msgTargetId === 'schedMsg' ? 'auto' : (cfgSettings.recording_mode || 'auto'),
-        schedule_enabled: schedEn,
-        schedule_start: document.getElementById('setSchedStart').value || '08:00',
-        schedule_end: document.getElementById('setSchedEnd').value || '17:30',
-        schedule_days: selectedDays,
-        duplicate_check: document.getElementById('setDupCheck').checked,
-        dup_debounce_sec: Number(document.getElementById('setDupDeb').value) || 0,
-        min_resi_length: Number(document.getElementById('setMinResi').value) || 5,
-        max_resi_length: Number(document.getElementById('setMaxResi').value) || 35,
-        reject_prefixes: (document.getElementById('setRejectPrefixes').value || '').trim(),
-        repack_keyword: (document.getElementById('setRepackKw').value || 'REPACK').trim().toUpperCase(),
-        export_retention_days: Number(document.getElementById('setExpRetDays').value) || 30,
-        admin_pin: (document.getElementById('setAdminPin').value || '').trim()
-      };
-      const r = await fetch('/api/config/settings', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const d = await r.json();
-      showMsg(msgTargetId, d.ok, d.ok ? d.message : d.error);
-      if (d.ok) {
-        if (payload.admin_pin && payload.admin_pin !== '********') {
-          adminPin = payload.admin_pin;
-          try { sessionStorage.setItem('pt_admin_pin', adminPin); } catch { }
-          document.getElementById('btnLockAdmin').style.display = '';
-        } else if (!payload.admin_pin) {
-          adminPin = '';
-          try { sessionStorage.removeItem('pt_admin_pin'); } catch { }
-          document.getElementById('btnLockAdmin').style.display = 'none';
+      async function deleteScan() {
+        if (!activeRow) return;
+        if (!confirm('Hapus data resi "' + activeRow.resi + '" beserta file MP4 exportnya?')) return;
+        const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
+        const d = await r.json();
+        if (d.ok) {
+          try {
+            const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
+            const d = await r.json();
+            if (!d.ok) {
+              const expMsg = document.getElementById('expMsg');
+              if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = d.error || 'Gagal menghapus data.'; }
+              return;
+            }
+            activeRow = null;
+            document.getElementById('detailBox').innerHTML = '<em>Data berhasil dihapus.</em>';
+            loadStatus(); loadScans();
+          } catch (err) {
+            const expMsg = document.getElementById('expMsg');
+            if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = 'Gagal terhubung ke server: ' + err.message; }
+          }
         }
-        if (d.recording) renderRecordingBanner(d.recording);
-        if (d.license) renderLicensePill(d.license);
-        loadStatus(); loadConfig();
-      }
-    }
 
-    async function triggerManualBackup() {
-      const r = await fetch('/api/backup', { method: 'POST' });
-      const d = await r.json();
-      showMsg('storageMsg', d.ok, d.ok ? d.message : d.error);
-    }
+        // ===== TAB 2 & 3: LIVE CONFIG (STORAGE & CAMERAS) =====
+        async function loadConfig() {
+          try {
+            const r = await fetch('/api/config'); const d = await r.json();
+            cfgSettings = d.settings || {};
+            cfgCameras = d.cameras || [];
+            document.getElementById('setRecRoot').value = cfgSettings.record_root || '';
+            document.getElementById('setExpDir').value = cfgSettings.export_dir || './exports';
+            document.getElementById('setSegMin').value = cfgSettings.segment_minutes || 15;
+            document.getElementById('setMaxPct').value = cfgSettings.max_usage_pct || 85;
+            document.getElementById('setTgtPct').value = cfgSettings.target_usage_pct || 80;
+            document.getElementById('setExpRetDays').value = cfgSettings.export_retention_days || 30;
+            document.getElementById('setAdminPin').value = cfgSettings.admin_pin || '';
+            document.getElementById('setFont').value = cfgSettings.watermark_font || '';
+            document.getElementById('setSchedEn').checked = Boolean(cfgSettings.schedule_enabled);
+            document.getElementById('setSchedStart').value = cfgSettings.schedule_start || '08:00';
+            document.getElementById('setSchedEnd').value = cfgSettings.schedule_end || '17:30';
+            const activeDays = Array.isArray(cfgSettings.schedule_days) ? cfgSettings.schedule_days.map(Number) : [1, 2, 3, 4, 5, 6];
+            document.querySelectorAll('.sched-day').forEach(cb => {
+              cb.checked = activeDays.includes(Number(cb.value));
+            });
+            document.getElementById('setDupCheck').checked = cfgSettings.duplicate_check !== false;
+            document.getElementById('setDupDeb').value = cfgSettings.dup_debounce_sec !== undefined ? cfgSettings.dup_debounce_sec : 5;
+            document.getElementById('setMinResi').value = cfgSettings.min_resi_length || 5;
+            document.getElementById('setMaxResi').value = cfgSettings.max_resi_length || 35;
+            document.getElementById('setRejectPrefixes').value = cfgSettings.reject_prefixes || '';
+            document.getElementById('setRepackKw').value = cfgSettings.repack_keyword || 'REPACK';
+            toggleSchedInputs();
+            if (d.recording) renderRecordingBanner(d.recording);
+            if (d.license) renderLicensePill(d.license);
 
-    function onChangeRecordFrom(idx, val) {
-      cfgCameras[idx].record_from = String(val || '').trim();
-      cfgDirty = true;
-      renderCamEditTable();
-    }
+            const curRec = String(cfgSettings.record_root || '').toUpperCase();
+            const drives = d.drives || [];
+            window._drivesTargets = [];
+            document.getElementById('drivesGrid').innerHTML = drives.length ? drives.map(dr => {
+              const isAct = curRec.startsWith(dr.mount.toUpperCase());
+              const targetPath = dr.mount.endsWith('/') ? dr.mount + 'cctv_records' : dr.mount + '/cctv_records';
+              const dIdx = window._drivesTargets.push(targetPath) - 1;
+              return '<div class="drive-card ' + (isAct ? 'active' : '') + '">' +
+                '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                '<strong>Drive ' + esc(dr.label) + '</strong>' +
+                '<span style="font-size:11px;">' + dr.usedPct + '% terpakai</span></div>' +
+                '<div class="bar"><div class="bar-fill" style="width:' + Math.min(100, dr.usedPct) + '%"></div></div>' +
+                '<div style="font-size:11.5px; color:#525d6d; margin-bottom:7px;">Sisa <strong>' + dr.freeGb + ' GB</strong> dari ' + dr.totalGb + ' GB</div>' +
+                '<button class="' + (isAct ? 'ok' : '') + '" onclick="pickDrive(window._drivesTargets[' + dIdx + '])">' +
+                (isAct ? 'Sedang Dipakai' : 'Pilih ' + esc(targetPath)) + '</button></div>';
+            }).join('') : '<em>Tidak ada drive terdeteksi otomatis. Ketik path manual di bawah.</em>';
 
-    function formatCamRowStatus(c) {
-      const info = window.lastCamHealthMap && window.lastCamHealthMap[c.id];
-      if (!info) return '<span style="font-size:11px; color:#6b7280;">● Draft</span>';
-      const st = info.health ? info.health.status : 'UNKNOWN';
-      if (info.mac_warning) return '<span style="font-size:11px; color:#b91c1c; font-weight:600;" title="' + esc(info.mac_warning) + '">● MAC/IP!</span>';
-      if (st === 'RECORDING') return '<span style="font-size:11px; color:#15803d; font-weight:600;">● Rekam</span>';
-      if (st === 'STANDBY' || st === 'PAUSED') return '<span style="font-size:11px; color:#b45309; font-weight:600;">● ' + esc(st === 'PAUSED' ? 'Stop' : 'Standby') + '</span>';
-      if (st === 'DISABLED') return '<span style="font-size:11px; color:#6b7280;">● Nonaktif</span>';
-      return '<span style="font-size:11px; color:#b91c1c; font-weight:600;" title="' + esc((info.health && info.health.error) || '') + '">● ' + esc(st) + '</span>';
-    }
-
-    function extractHostFromRtsp(url) {
-      const m = String(url || '').match(/^rtsp:\/\/(?:[^@/?#]+@)?([^:/?#]+)/i);
-      return m ? m[1] : '';
-    }
-
-    function parseRtspParts(url, fallbackBrand, fallbackIp) {
-      const s = String(url || '').trim();
-      let user = 'admin', pass = '', host = String(fallbackIp || '').trim(), port = '554', path = '/Streaming/Channels/101';
-      const m = s.match(/^rtsp:\/\/(?:([^:/?#]+)(?::([^@/?#]*))?@)?([^:/?#]+)(?::(\d+))?(\/.*)?$/i);
-      if (m) {
-        if (m[1]) {
-          try { user = decodeURIComponent(m[1]); } catch { user = m[1]; }
+            renderCamEditTable();
+            cfgDirty = false;
+          } catch (e) {
+            showMsg('storageMsg', false, 'Gagal memuat konfigurasi dari server.');
+          }
         }
-        if (m[2] !== undefined) {
-          try { pass = decodeURIComponent(m[2]); } catch { pass = m[2]; }
+
+        function pickDrive(p) {
+          document.getElementById('setRecRoot').value = p;
+          showMsg('storageMsg', true, 'Path diubah ke ' + p + ' — klik "Tes" atau "Simpan Pengaturan Storage".');
         }
-        if (m[3]) host = m[3];
-        if (m[4]) port = m[4];
-        if (m[5]) path = m[5];
-      }
-      let brand = String(fallbackBrand || '').toLowerCase();
-      if (!brand || brand === 'onvif') {
-        if (/Streaming\/Channels/i.test(path)) brand = 'hikvision';
-        else if (/cam\/realmonitor/i.test(path)) brand = 'dahua';
-        else if (/media\/video/i.test(path)) brand = 'uniview';
-        else if (/stream1|stream2/i.test(path)) brand = 'tplink';
-        else brand = 'custom';
-      }
-      return { user, pass, host, port, path, brand };
-    }
 
-    function summarizeRtspInfo(c) {
-      const p = parseRtspParts(c.rtsp, c.brand, c.ip);
-      const brandLabel = p.brand ? (p.brand.charAt(0).toUpperCase() + p.brand.slice(1)) : 'RTSP';
-      return brandLabel + ' · ' + p.user + ' · ' + p.path;
-    }
-
-    let camConnIdx = -1;
-    function openCamConnModal(idx) {
-      const c = cfgCameras[idx];
-      if (!c) return;
-      camConnIdx = idx;
-      const p = parseRtspParts(c.rtsp, c.brand, c.ip);
-      document.getElementById('camConnTitle').textContent = 'Koneksi Kamera: ' + c.id + ' (' + (c.meja || '-') + ')';
-      document.getElementById('ccBrand').value = ['hikvision', 'dahua', 'uniview', 'tplink'].includes(p.brand) ? p.brand : 'custom';
-      document.getElementById('ccIp').value = c.ip || p.host || '';
-      document.getElementById('ccPort').value = p.port || '554';
-      document.getElementById('ccUser').value = p.user || 'admin';
-      document.getElementById('ccPass').value = p.pass === '********' ? '' : p.pass;
-      document.getElementById('ccPass').placeholder = p.pass === '********' ? '(Kosongkan jika tidak ubah password)' : 'Password kamera';
-      document.getElementById('ccChannel').value = (p.path.match(/Channels\/(\d+)/i)?.[1] || p.path.match(/channel=(\d+)/i)?.[1] || '1');
-      document.getElementById('ccCustomToggle').checked = (document.getElementById('ccBrand').value === 'custom');
-      document.getElementById('ccCustomUrl').value = c.rtsp || '';
-      toggleCamConnCustom();
-      updateCamConnPreview();
-      document.getElementById('camConnModal').classList.add('open');
-    }
-
-    function closeCamConnModal() {
-      document.getElementById('camConnModal').classList.remove('open');
-    }
-
-    function toggleCamConnCustom() {
-      const isCustom = document.getElementById('ccCustomToggle').checked || document.getElementById('ccBrand').value === 'custom';
-      document.getElementById('ccCustomWrap').style.display = isCustom ? 'block' : 'none';
-      document.getElementById('ccSimpleWrap').style.display = isCustom ? 'none' : 'grid';
-      updateCamConnPreview();
-    }
-
-    function buildRtspFromFields() {
-      const brand = document.getElementById('ccBrand').value;
-      const ip = document.getElementById('ccIp').value.trim();
-      const port = Number(document.getElementById('ccPort').value) || 554;
-      const user = document.getElementById('ccUser').value.trim();
-      const pass = document.getElementById('ccPass').value;
-      const ch = Math.max(1, Number(document.getElementById('ccChannel').value) || 1);
-      const oldUrl = (cfgCameras[camConnIdx] && cfgCameras[camConnIdx].rtsp) || '';
-      const oldPassMasked = oldUrl.includes(':********@');
-      const authPass = (!pass && oldPassMasked) ? '********' : encodeURIComponent(pass);
-      const auth = user ? (encodeURIComponent(user) + (authPass !== '' ? ':' + authPass : '') + '@') : '';
-      const host = ip + ':' + port;
-      if (brand === 'hikvision') {
-        const chCode = ch >= 100 ? ch : (ch * 100 + 1);
-        const subCode = ch >= 100 ? (ch + 1) : (ch * 100 + 2);
-        return {
-          brand, ip,
-          main: 'rtsp://' + auth + host + '/Streaming/Channels/' + chCode,
-          sub: 'rtsp://' + auth + host + '/Streaming/Channels/' + subCode
-        };
-      }
-      if (brand === 'dahua') {
-        return {
-          brand, ip,
-          main: 'rtsp://' + auth + host + '/cam/realmonitor?channel=' + ch + '&subtype=0',
-          sub: 'rtsp://' + auth + host + '/cam/realmonitor?channel=' + ch + '&subtype=1'
-        };
-      }
-      if (brand === 'uniview') {
-        return {
-          brand, ip,
-          main: 'rtsp://' + auth + host + '/media/video' + ch,
-          sub: 'rtsp://' + auth + host + '/media/video' + (ch + 1)
-        };
-      }
-      if (brand === 'tplink') {
-        return {
-          brand, ip,
-          main: 'rtsp://' + auth + host + '/stream1',
-          sub: 'rtsp://' + auth + host + '/stream2'
-        };
-      }
-      const raw = document.getElementById('ccCustomUrl').value.trim();
-      return { brand: 'onvif', ip: ip || extractHostFromRtsp(raw), main: raw, sub: raw };
-    }
-
-    function updateCamConnPreview() {
-      const res = buildRtspFromFields();
-      const masked = String(res.main || '').replace(/(rtsp:\/\/[^:/?#\s]+:)([^@/?#\s]+)(@)/gi, '$1********$3');
-      document.getElementById('ccPreview').textContent = masked || '-';
-    }
-
-    function applyCamConnModal() {
-      const c = cfgCameras[camConnIdx];
-      if (!c) return;
-      const isCustom = document.getElementById('ccCustomToggle').checked || document.getElementById('ccBrand').value === 'custom';
-      if (isCustom) {
-        const customUrl = document.getElementById('ccCustomUrl').value.trim();
-        if (!/^rtsp:\/\//i.test(customUrl)) {
-          return alert('URL RTSP harus diawali rtsp://');
+        function showMsg(elId, ok, text) {
+          const el = document.getElementById(elId);
+          el.className = 'msg ' + (ok ? 'ok' : 'err');
+          el.textContent = text;
         }
-        c.rtsp = customUrl;
-        c.rtsp_sub = customUrl;
-        c.ip = document.getElementById('ccIp').value.trim() || extractHostFromRtsp(customUrl);
-      } else {
-        const res = buildRtspFromFields();
-        if (!res.ip) return alert('IP kamera wajib diisi.');
-        c.brand = res.brand;
-        c.ip = res.ip;
-        c.rtsp = res.main;
-        c.rtsp_sub = res.sub;
-      }
-      cfgDirty = true;
-      closeCamConnModal();
-      renderCamEditTable();
-      showMsg('camMsg', true, 'Koneksi ' + c.id + ' diperbarui di draft. Klik "Simpan Pengaturan Kamera" untuk menerapkan.');
-    }
-    function renderCamEditTable() {
-      document.getElementById('camEditBody').innerHTML = cfgCameras.map((c, i) => {
-        const rf = String(c.record_from || '').trim();
-        const isShared = Boolean(rf);
-        const parents = cfgCameras.filter((p, pi) => pi !== i && !String(p.record_from || '').trim());
-        const hasValidParent = !isShared || parents.some(p => p.id === rf);
-        const optsHtml = '<option value="">Rekam sendiri (RTSP)</option>' +
-          parents.map(p =>
-            '<option value="' + esc(p.id) + '" ' + (rf === p.id ? 'selected' : '') + '>Ikut ' + esc(p.id) + ' (' + esc(p.meja) + ')</option>'
-          ).join('') +
-          (!hasValidParent ? '<option value="' + esc(rf) + '" selected>⚠ Tidak valid: ' + esc(rf) + '</option>' : '');
 
-        return '<tr>' +
-          '<td><input type="checkbox" ' + (c.enabled !== false ? 'checked' : '') + ' onchange="cfgCameras[' + i + '].enabled=this.checked; cfgDirty=true;"></td>' +
-          '<td>' + formatCamRowStatus(c) + '</td>' +
-          '<td><input type="text" value="' + esc(c.id) + '" style="width:76px; font-family:Consolas,monospace;" title="ID Pos (dipakai sebagai nama folder rekaman)" onchange="cfgCameras[' + i + '].id=this.value.trim(); cfgDirty=true; renderCamEditTable();"></td>' +
-          '<td><input type="text" value="' + esc(c.meja) + '" style="width:88px;" placeholder="Meja 1" onchange="cfgCameras[' + i + '].meja=this.value; cfgDirty=true;"></td>' +
-          '<td><input type="text" value="' + esc(c.zona) + '" style="width:110px;" placeholder="Opsional" onchange="cfgCameras[' + i + '].zona=this.value; cfgDirty=true;"></td>' +
-          '<td><select style="min-width:155px;" onchange="onChangeRecordFrom(' + i + ', this.value)">' + optsHtml + '</select></td>' +
-          '<td>' + (isShared
-            ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
-            : '<div style="display:flex; align-items:center; gap:6px; justify-content:space-between; min-width:210px;">' +
+        async function testStoragePath(inputId) {
+          const p = document.getElementById(inputId).value.trim();
+          try {
+            const r = await fetch('/api/storage/test', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: p })
+            });
+            const d = await r.json();
+            if (d.ok) {
+              showMsg('storageMsg', true, 'SUKSES! Folder siap ditulisi: ' + d.resolved + (d.freeGb !== null ? ' (Sisa ' + d.freeGb + ' GB / ' + d.totalGb + ' GB)' : ''));
+            } else {
+              showMsg('storageMsg', false, d.error);
+            }
+          } catch (err) {
+            showMsg('storageMsg', false, 'Gagal menghubungi server: ' + err.message);
+          }
+        }
+
+        async function saveStorageSettings(msgTargetId = 'storageMsg') {
+          const selectedDays = [...document.querySelectorAll('.sched-day:checked')].map(cb => Number(cb.value));
+          const schedEn = document.getElementById('setSchedEn').checked;
+          const payload = {
+            port: cfgSettings.port || 3000,
+            record_root: document.getElementById('setRecRoot').value.trim(),
+            export_dir: document.getElementById('setExpDir').value.trim(),
+            segment_minutes: Number(document.getElementById('setSegMin').value),
+            max_usage_pct: Number(document.getElementById('setMaxPct').value),
+            target_usage_pct: Number(document.getElementById('setTgtPct').value),
+            watermark_font: document.getElementById('setFont').value.trim(),
+            recording_mode: msgTargetId === 'schedMsg' ? 'auto' : (cfgSettings.recording_mode || 'auto'),
+            schedule_enabled: schedEn,
+            schedule_start: document.getElementById('setSchedStart').value || '08:00',
+            schedule_end: document.getElementById('setSchedEnd').value || '17:30',
+            schedule_days: selectedDays,
+            duplicate_check: document.getElementById('setDupCheck').checked,
+            dup_debounce_sec: Number(document.getElementById('setDupDeb').value) || 0,
+            min_resi_length: Number(document.getElementById('setMinResi').value) || 5,
+            max_resi_length: Number(document.getElementById('setMaxResi').value) || 35,
+            reject_prefixes: (document.getElementById('setRejectPrefixes').value || '').trim(),
+            repack_keyword: (document.getElementById('setRepackKw').value || 'REPACK').trim().toUpperCase(),
+            export_retention_days: Number(document.getElementById('setExpRetDays').value) || 30,
+            admin_pin: (document.getElementById('setAdminPin').value || '').trim()
+          };
+          try {
+            const r = await fetch('/api/config/settings', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            const d = await r.json();
+            showMsg(msgTargetId, d.ok, d.ok ? d.message : d.error);
+            if (d.ok) {
+              if (payload.admin_pin && payload.admin_pin !== '********') {
+                adminPin = payload.admin_pin;
+                try { sessionStorage.setItem('pt_admin_pin', adminPin); } catch { }
+                document.getElementById('btnLockAdmin').style.display = '';
+              } else if (!payload.admin_pin) {
+                adminPin = '';
+                try { sessionStorage.removeItem('pt_admin_pin'); } catch { }
+                document.getElementById('btnLockAdmin').style.display = 'none';
+              }
+              if (d.recording) renderRecordingBanner(d.recording);
+              if (d.license) renderLicensePill(d.license);
+              loadStatus(); loadConfig();
+            }
+          } catch (err) {
+            showMsg(msgTargetId, false, 'Gagal menyimpan pengaturan: ' + err.message);
+          }
+        }
+
+        async function triggerManualBackup() {
+          try {
+            const r = await fetch('/api/backup', { method: 'POST' });
+            const d = await r.json();
+            showMsg('storageMsg', d.ok, d.ok ? d.message : d.error);
+          } catch (err) {
+            showMsg('storageMsg', false, 'Gagal menjalankan backup: ' + err.message);
+          }
+        }
+
+        function onChangeRecordFrom(idx, val) {
+          cfgCameras[idx].record_from = String(val || '').trim();
+          cfgDirty = true;
+          renderCamEditTable();
+        }
+
+        function formatCamRowStatus(c) {
+          const info = window.lastCamHealthMap && window.lastCamHealthMap[c.id];
+          if (!info) return '<span style="font-size:11px; color:#6b7280;">● Draft</span>';
+          const st = info.health ? info.health.status : 'UNKNOWN';
+          if (info.mac_warning) return '<span style="font-size:11px; color:#b91c1c; font-weight:600;" title="' + esc(info.mac_warning) + '">● MAC/IP!</span>';
+          if (st === 'RECORDING') return '<span style="font-size:11px; color:#15803d; font-weight:600;">● Rekam</span>';
+          if (st === 'STANDBY' || st === 'PAUSED') return '<span style="font-size:11px; color:#b45309; font-weight:600;">● ' + esc(st === 'PAUSED' ? 'Stop' : 'Standby') + '</span>';
+          if (st === 'DISABLED') return '<span style="font-size:11px; color:#6b7280;">● Nonaktif</span>';
+          return '<span style="font-size:11px; color:#b91c1c; font-weight:600;" title="' + esc((info.health && info.health.error) || '') + '">● ' + esc(st) + '</span>';
+        }
+
+        function extractHostFromRtsp(url) {
+          const m = String(url || '').match(/^rtsp:\/\/(?:[^@/?#]+@)?([^:/?#]+)/i);
+          return m ? m[1] : '';
+        }
+
+        function parseRtspParts(url, fallbackBrand, fallbackIp) {
+          const s = String(url || '').trim();
+          let user = 'admin', pass = '', host = String(fallbackIp || '').trim(), port = '554', path = '/Streaming/Channels/101';
+          const m = s.match(/^rtsp:\/\/(?:([^:/?#]+)(?::([^@/?#]*))?@)?([^:/?#]+)(?::(\d+))?(\/.*)?$/i);
+          if (m) {
+            if (m[1]) {
+              try { user = decodeURIComponent(m[1]); } catch { user = m[1]; }
+            }
+            if (m[2] !== undefined) {
+              try { pass = decodeURIComponent(m[2]); } catch { pass = m[2]; }
+            }
+            if (m[3]) host = m[3];
+            if (m[4]) port = m[4];
+            if (m[5]) path = m[5];
+          }
+          let brand = String(fallbackBrand || '').toLowerCase();
+          if (!brand || brand === 'onvif') {
+            if (/Streaming\/Channels/i.test(path)) brand = 'hikvision';
+            else if (/cam\/realmonitor/i.test(path)) brand = 'dahua';
+            else if (/media\/video/i.test(path)) brand = 'uniview';
+            else if (/stream1|stream2/i.test(path)) brand = 'tplink';
+            else brand = 'custom';
+          }
+          return { user, pass, host, port, path, brand };
+        }
+
+        function summarizeRtspInfo(c) {
+          const p = parseRtspParts(c.rtsp, c.brand, c.ip);
+          const brandLabel = p.brand ? (p.brand.charAt(0).toUpperCase() + p.brand.slice(1)) : 'RTSP';
+          return brandLabel + ' · ' + p.user + ' · ' + p.path;
+        }
+
+        let camConnIdx = -1;
+        function openCamConnModal(idx) {
+          const c = cfgCameras[idx];
+          if (!c) return;
+          camConnIdx = idx;
+          const p = parseRtspParts(c.rtsp, c.brand, c.ip);
+          document.getElementById('camConnTitle').textContent = 'Koneksi Kamera: ' + c.id + ' (' + (c.meja || '-') + ')';
+          document.getElementById('ccBrand').value = ['hikvision', 'dahua', 'uniview', 'tplink'].includes(p.brand) ? p.brand : 'custom';
+          document.getElementById('ccIp').value = c.ip || p.host || '';
+          document.getElementById('ccPort').value = p.port || '554';
+          document.getElementById('ccUser').value = p.user || 'admin';
+          document.getElementById('ccPass').value = p.pass === '********' ? '' : p.pass;
+          document.getElementById('ccPass').placeholder = p.pass === '********' ? '(Kosongkan jika tidak ubah password)' : 'Password kamera';
+          document.getElementById('ccChannel').value = (p.path.match(/Channels\/(\d+)/i)?.[1] || p.path.match(/channel=(\d+)/i)?.[1] || '1');
+          document.getElementById('ccCustomToggle').checked = (document.getElementById('ccBrand').value === 'custom');
+          document.getElementById('ccCustomUrl').value = c.rtsp || '';
+          toggleCamConnCustom();
+          updateCamConnPreview();
+          document.getElementById('camConnModal').classList.add('open');
+        }
+
+        function closeCamConnModal() {
+          document.getElementById('camConnModal').classList.remove('open');
+        }
+
+        function toggleCamConnCustom() {
+          const isCustom = document.getElementById('ccCustomToggle').checked || document.getElementById('ccBrand').value === 'custom';
+          if (isCustom && document.getElementById('ccBrand').value !== 'custom') {
+            const generated = buildRtspFromFields(true);
+            if (generated.main) document.getElementById('ccCustomUrl').value = generated.main;
+          }
+          document.getElementById('ccCustomWrap').style.display = isCustom ? 'block' : 'none';
+          document.getElementById('ccSimpleWrap').style.display = isCustom ? 'none' : 'grid';
+          updateCamConnPreview();
+        }
+
+        function buildRtspFromFields(forceSimple = false) {
+          const brand = document.getElementById('ccBrand').value;
+          const isCustom = !forceSimple && (document.getElementById('ccCustomToggle').checked || brand === 'custom');
+          const ip = document.getElementById('ccIp').value.trim();
+          if (isCustom) {
+            const raw = document.getElementById('ccCustomUrl').value.trim();
+            return { brand: 'onvif', ip: ip || extractHostFromRtsp(raw), main: raw, sub: raw };
+          }
+          const port = Number(document.getElementById('ccPort').value) || 554;
+          const user = document.getElementById('ccUser').value.trim();
+          const pass = document.getElementById('ccPass').value;
+          const ch = Math.max(1, Number(document.getElementById('ccChannel').value) || 1);
+          const oldUrl = (cfgCameras[camConnIdx] && cfgCameras[camConnIdx].rtsp) || '';
+          const oldPassMasked = oldUrl.includes(':********@');
+          const authPass = (!pass && oldPassMasked) ? '********' : encodeURIComponent(pass);
+          const auth = user ? (encodeURIComponent(user) + (authPass !== '' ? ':' + authPass : '') + '@') : '';
+          const host = ip + ':' + port;
+          if (brand === 'hikvision') {
+            const chCode = ch >= 100 ? ch : (ch * 100 + 1);
+            const subCode = ch >= 100 ? (ch + 1) : (ch * 100 + 2);
+            return {
+              brand, ip,
+              main: 'rtsp://' + auth + host + '/Streaming/Channels/' + chCode,
+              sub: 'rtsp://' + auth + host + '/Streaming/Channels/' + subCode
+            };
+          }
+          if (brand === 'dahua') {
+            return {
+              brand, ip,
+              main: 'rtsp://' + auth + host + '/cam/realmonitor?channel=' + ch + '&subtype=0',
+              sub: 'rtsp://' + auth + host + '/cam/realmonitor?channel=' + ch + '&subtype=1'
+            };
+          }
+          if (brand === 'uniview') {
+            return {
+              brand, ip,
+              main: 'rtsp://' + auth + host + '/media/video' + ch,
+              sub: 'rtsp://' + auth + host + '/media/video' + (ch + 1)
+            };
+          }
+          if (brand === 'tplink') {
+            return {
+              brand, ip,
+              main: 'rtsp://' + auth + host + '/stream1',
+              sub: 'rtsp://' + auth + host + '/stream2'
+            };
+          }
+          const raw = document.getElementById('ccCustomUrl').value.trim();
+          return { brand: 'onvif', ip: ip || extractHostFromRtsp(raw), main: raw, sub: raw };
+        }
+
+        function updateCamConnPreview() {
+          const res = buildRtspFromFields();
+          const masked = String(res.main || '').replace(/(rtsp:\/\/[^:/?#\s]+:)([^@/?#\s]+)(@)/gi, '$1********$3');
+          document.getElementById('ccPreview').textContent = masked || '-';
+        }
+
+        function applyCamConnModal() {
+          const c = cfgCameras[camConnIdx];
+          if (!c) return;
+          const isCustom = document.getElementById('ccCustomToggle').checked || document.getElementById('ccBrand').value === 'custom';
+          if (isCustom) {
+            const customUrl = document.getElementById('ccCustomUrl').value.trim();
+            if (!/^rtsp:\/\//i.test(customUrl)) {
+              return alert('URL RTSP harus diawali rtsp://');
+            }
+            c.rtsp = customUrl;
+            c.rtsp_sub = customUrl;
+            c.ip = document.getElementById('ccIp').value.trim() || extractHostFromRtsp(customUrl);
+          } else {
+            const res = buildRtspFromFields();
+            if (!res.ip) return alert('IP kamera wajib diisi.');
+            c.brand = res.brand;
+            c.ip = res.ip;
+            c.rtsp = res.main;
+            c.rtsp_sub = res.sub;
+          }
+          cfgDirty = true;
+          closeCamConnModal();
+          renderCamEditTable();
+          showMsg('camMsg', true, 'Koneksi ' + c.id + ' diperbarui di draft. Klik "Simpan Pengaturan Kamera" untuk menerapkan.');
+        }
+        function renderCamEditTable() {
+          document.getElementById('camEditBody').innerHTML = cfgCameras.map((c, i) => {
+            const rf = String(c.record_from || '').trim();
+            const isShared = Boolean(rf);
+            const parents = cfgCameras.filter((p, pi) => pi !== i && !String(p.record_from || '').trim());
+            const hasValidParent = !isShared || parents.some(p => p.id === rf);
+            const optsHtml = '<option value="">Rekam sendiri (RTSP)</option>' +
+              parents.map(p =>
+                '<option value="' + esc(p.id) + '" ' + (rf === p.id ? 'selected' : '') + '>Ikut ' + esc(p.id) + ' (' + esc(p.meja) + ')</option>'
+              ).join('') +
+              (!hasValidParent ? '<option value="' + esc(rf) + '" selected>⚠ Tidak valid: ' + esc(rf) + '</option>' : '');
+
+            return '<tr>' +
+              '<td><input type="checkbox" ' + (c.enabled !== false ? 'checked' : '') + ' onchange="cfgCameras[' + i + '].enabled=this.checked; cfgDirty=true;"></td>' +
+              '<td>' + formatCamRowStatus(c) + '</td>' +
+              '<td><input type="text" value="' + esc(c.id) + '" style="width:76px; font-family:Consolas,monospace;" title="ID Pos (dipakai sebagai nama folder rekaman)" onchange="cfgCameras[' + i + '].id=this.value.trim(); cfgDirty=true; renderCamEditTable();"></td>' +
+              '<td><input type="text" value="' + esc(c.meja) + '" style="width:88px;" placeholder="Meja 1" onchange="cfgCameras[' + i + '].meja=this.value; cfgDirty=true;"></td>' +
+              '<td><input type="text" value="' + esc(c.zona) + '" style="width:110px;" placeholder="Opsional" onchange="cfgCameras[' + i + '].zona=this.value; cfgDirty=true;"></td>' +
+              '<td><select style="min-width:155px;" onchange="onChangeRecordFrom(' + i + ', this.value)">' + optsHtml + '</select></td>' +
+              '<td>' + (isShared
+                ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
+                : '<div style="display:flex; align-items:center; gap:6px; justify-content:space-between; min-width:210px;">' +
                 '<div style="font-size:11.5px; line-height:1.3;">' +
-                  '<div style="font-family:Consolas,monospace; font-weight:600; color:#111827;">' + esc(c.ip || extractHostFromRtsp(c.rtsp) || 'IP belum diisi') + '</div>' +
-                  '<div style="color:#6b7280; font-size:11px;">' + esc(summarizeRtspInfo(c)) + '</div>' +
+                '<div style="font-family:Consolas,monospace; font-weight:600; color:#111827;">' + esc(c.ip || extractHostFromRtsp(c.rtsp) || 'IP belum diisi') + '</div>' +
+                '<div style="color:#6b7280; font-size:11px;">' + esc(summarizeRtspInfo(c)) + '</div>' +
                 '</div>' +
                 '<button onclick="openCamConnModal(' + i + ')" style="padding:3px 8px; font-size:11.5px; white-space:nowrap;">⚙ Atur</button>' +
-              '</div>') +
-          '</td>' +
-          '<td><input type="text" value="' + esc(c.prefix) + '" placeholder="Opsional" style="width:68px; font-family:Consolas,monospace;" title="Kosongkan jika memakai USB HID Pairing atau Serial COM" onchange="cfgCameras[' + i + '].prefix=this.value; cfgDirty=true;"></td>' +
-          '<td><button onclick="openFramingModal(' + i + ')" title="Ambil 1 foto live untuk cek posisi meja &amp; tempel lakban batas aman">📷 Cek</button></td>' +
-          '<td><button class="del" onclick="removeCamRow(' + i + ')">X</button></td></tr>';
-      }).join('');
-    }
-    function addCamRow(asShared = false) {
-      const usedIds = new Set(cfgCameras.map(c => String(c.id || '').trim().toUpperCase()));
-      const usedPrefixes = new Set(cfgCameras.map(c => String(c.prefix || '').trim().toUpperCase()));
-      let counter = cfgCameras.length + 1;
-      let num = String(counter).padStart(2, '0');
-      let id = (asShared ? 'POS-' : 'CAM-') + num;
-      while (usedIds.has(id.toUpperCase())) {
-        counter++;
-        num = String(counter).padStart(2, '0');
-        id = (asShared ? 'POS-' : 'CAM-') + num;
-      }
-      let prefix = (asShared ? 'P' : 'C') + num + '|';
-      let pCount = counter;
-      while (usedPrefixes.has(prefix.toUpperCase())) {
-        pCount++;
-        prefix = (asShared ? 'P' : 'C') + String(pCount).padStart(2, '0') + '|';
-      }
+                '</div>') +
+              '</td>' +
+              '<td><input type="text" value="' + esc(c.prefix) + '" placeholder="Opsional" style="width:68px; font-family:Consolas,monospace;" title="Kosongkan jika memakai USB HID Pairing atau Serial COM" onchange="cfgCameras[' + i + '].prefix=this.value; cfgDirty=true;"></td>' +
+              '<td><button onclick="openFramingModal(' + i + ')" title="Ambil 1 foto live untuk cek posisi meja &amp; tempel lakban batas aman">📷 Cek</button></td>' +
+              '<td><button class="del" onclick="removeCamRow(' + i + ')">X</button></td></tr>';
+          }).join('');
+        }
+        function addCamRow(asShared = false) {
+          const usedIds = new Set(cfgCameras.map(c => String(c.id || '').trim().toUpperCase()));
+          const usedPrefixes = new Set(cfgCameras.map(c => String(c.prefix || '').trim().toUpperCase()));
+          let counter = cfgCameras.length + 1;
+          let num = String(counter).padStart(2, '0');
+          let id = (asShared ? 'POS-' : 'CAM-') + num;
+          while (usedIds.has(id.toUpperCase())) {
+            counter++;
+            num = String(counter).padStart(2, '0');
+            id = (asShared ? 'POS-' : 'CAM-') + num;
+          }
+          let prefix = (asShared ? 'P' : 'C') + num + '|';
+          let pCount = counter;
+          while (usedPrefixes.has(prefix.toUpperCase())) {
+            pCount++;
+            prefix = (asShared ? 'P' : 'C') + String(pCount).padStart(2, '0') + '|';
+          }
 
-      const firstParent = cfgCameras.find(p => p.enabled !== false && !String(p.record_from || '').trim());
-      const rf = asShared && firstParent ? firstParent.id : '';
-      cfgCameras.push({
-        id,
-        meja: asShared && firstParent ? (firstParent.meja || 'Meja 1') : ('Meja ' + counter),
-        zona: asShared ? ('Pos ' + counter) : '',
-        ip: asShared ? '' : ('192.168.1.' + (100 + counter)),
-        prefix,
-        record_from: rf,
-        enabled: true,
-        rtsp: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + counter) + ':554/Streaming/Channels/101'),
-        rtsp_sub: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + counter) + ':554/Streaming/Channels/102')
-      });
-      cfgDirty = true;
-      renderCamEditTable();
-    }
-    function removeCamRow(i) {
-      if (cfgCameras.length <= 1) return alert('Minimal harus ada 1 kamera.');
-      cfgCameras.splice(i, 1);
-      cfgDirty = true;
-      renderCamEditTable();
-    }
-    async function saveCamerasConfig() {
-      try {
-        const r = await fetch('/api/config/cameras', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cameras: cfgCameras })
+          const firstParent = cfgCameras.find(p => p.enabled !== false && !String(p.record_from || '').trim());
+          const rf = asShared && firstParent ? firstParent.id : '';
+          cfgCameras.push({
+            id,
+            meja: asShared && firstParent ? (firstParent.meja || 'Meja 1') : ('Meja ' + counter),
+            zona: asShared ? ('Pos ' + counter) : '',
+            ip: asShared ? '' : ('192.168.1.' + (100 + counter)),
+            prefix,
+            record_from: rf,
+            enabled: true,
+            rtsp: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + counter) + ':554/Streaming/Channels/101'),
+            rtsp_sub: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + counter) + ':554/Streaming/Channels/102')
+          });
+          cfgDirty = true;
+          renderCamEditTable();
+        }
+        function removeCamRow(i) {
+          if (cfgCameras.length <= 1) return alert('Minimal harus ada 1 kamera.');
+          cfgCameras.splice(i, 1);
+          cfgDirty = true;
+          renderCamEditTable();
+        }
+        async function saveCamerasConfig() {
+          try {
+            const r = await fetch('/api/config/cameras', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ cameras: cfgCameras })
+            });
+            const d = await r.json();
+            showMsg('camMsg', d.ok, d.ok ? d.message : d.error);
+            if (d.ok) {
+              cfgDirty = false;
+              setTimeout(loadStatus, 2500);
+            }
+          } catch (err) {
+            showMsg('camMsg', false, 'Gagal menyimpan cameras.json: ' + err.message);
+          }
+        }
+
+        loadStatus(); loadScans();
+        connectAdminScanEvents();
+        setInterval(loadStatus, 15000);
+
+        // ===== SERVER FOLDER PICKER MODAL =====
+        let fpTargetInputId = '';
+        let fpCurrentPath = '';
+        let fpParentPath = '';
+
+        async function openFolderPicker(inputId) {
+          fpTargetInputId = inputId;
+          const curVal = (document.getElementById(inputId).value || '').trim();
+          document.getElementById('storageMsg').className = 'msg';
+          document.getElementById('folderPickerModal').classList.add('open');
+          document.getElementById('fpNewFolderName').value = '';
+          document.getElementById('fpMsg').className = 'msg';
+          // Try opening current path; if it doesn't exist yet, fall back to drive list
+          const ok = curVal ? await loadFolderPickerPath(curVal, true) : false;
+          if (!ok) await loadFolderPickerPath('');
+        }
+
+        function closeFolderPicker() {
+          document.getElementById('folderPickerModal').classList.remove('open');
+        }
+
+        async function loadFolderPickerPath(dirPath, silent = false) {
+          try {
+            const r = await fetch('/api/storage/browse?path=' + encodeURIComponent(dirPath || ''));
+            const txt = await r.text();
+            let d;
+            try { d = JSON.parse(txt); } catch {
+              if (!silent) showMsg('fpMsg', false, 'Server belum di-restart setelah update (endpoint /api/storage/browse belum aktif). Jalankan: pm2 restart packtrack-server');
+              return false;
+            }
+            if (!d.ok) {
+              if (!silent) showMsg('fpMsg', false, d.error || 'Gagal membuka folder');
+              return false;
+            }
+            fpCurrentPath = d.current || '';
+            fpParentPath = d.parent || '';
+            document.getElementById('fpCurPath').textContent = fpCurrentPath || 'Pilih Drive (PC Server)';
+            document.getElementById('fpBtnUp').disabled = (d.mode === 'drives');
+            document.getElementById('fpBtnSelect').disabled = !fpCurrentPath;
+            document.getElementById('fpBtnCreate').disabled = !fpCurrentPath;
+
+            const listEl = document.getElementById('fpList');
+            window._fpDirs = d.dirs || [];
+            if (!window._fpDirs.length) {
+              listEl.innerHTML = '<div style="padding:12px; color:#6b7280; font-size:12px;">Folder ini kosong (belum ada subfolder). Anda bisa langsung klik <strong>Pilih Folder Ini</strong> atau buat folder baru di bawah.</div>';
+            } else {
+              listEl.innerHTML = window._fpDirs.map((item, fIdx) =>
+                '<div class="folder-row" onclick="loadFolderPickerPath(window._fpDirs[' + fIdx + '].path)">' +
+                '<span>' + (d.mode === 'drives' ? '💾' : '📁') + '</span>' +
+                '<span style="font-family:Consolas,monospace;">' + esc(item.name) + '</span>' +
+                '</div>'
+              ).join('');
+            }
+            return true;
+          } catch (err) {
+            if (!silent) showMsg('fpMsg', false, 'Gagal menghubungi server: ' + err.message);
+            return false;
+          }
+        }
+
+        async function createFolderInPicker() {
+          if (!fpCurrentPath) return showMsg('fpMsg', false, 'Pilih drive terlebih dahulu sebelum membuat folder.');
+          const name = (document.getElementById('fpNewFolderName').value || '').trim().replace(/[\\/:*?"<>|]/g, '');
+          if (!name) return showMsg('fpMsg', false, 'Masukkan nama folder baru.');
+          const base = fpCurrentPath.endsWith('/') ? fpCurrentPath.slice(0, -1) : fpCurrentPath;
+          const newPath = base + '/' + name;
+          try {
+            const r = await fetch('/api/storage/test', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: newPath })
+            });
+            const d = await r.json();
+            if (!d.ok) return showMsg('fpMsg', false, d.error || 'Gagal membuat folder');
+            document.getElementById('fpNewFolderName').value = '';
+            showMsg('fpMsg', true, 'Folder dibuat: ' + d.resolved);
+            await loadFolderPickerPath(newPath);
+          } catch (err) {
+            showMsg('fpMsg', false, 'Error: ' + err.message);
+          }
+        }
+
+        function confirmFolderPicker() {
+          if (!fpCurrentPath || !fpTargetInputId) return;
+          document.getElementById(fpTargetInputId).value = fpCurrentPath;
+          closeFolderPicker();
+          showMsg('storageMsg', true, 'Folder dipilih: ' + fpCurrentPath + ' — klik "Simpan Pengaturan Storage" untuk menerapkan.');
+        }
+
+        // ===== SCAN KAMERA LOKAL / RANGE IP MODAL =====
+        let discoveredCamsList = [];
+        let scanRangeEdited = false;
+
+        async function openCamScanModal() {
+          document.getElementById('camScanModal').classList.add('open');
+          document.getElementById('camScanMsg').className = 'msg';
+          document.getElementById('camScanResults').innerHTML =
+            '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Klik <strong>Mulai Scan</strong> untuk mendeteksi kamera di switch lokal atau range IP.</td></tr>';
+          onScanModeChange();
+
+          try {
+            const r = await fetch('/api/cameras/subnets');
+            const d = await r.json();
+            if (d.ok && Array.isArray(d.subnets) && d.subnets.length) {
+              const s = d.subnets[0];
+              if (!scanRangeEdited || !document.getElementById('scanStartIp').value.trim()) {
+                document.getElementById('scanStartIp').value = s.rangeStart || '';
+                document.getElementById('scanEndIp').value = s.rangeEnd || '';
+              }
+              document.getElementById('scanSubnetHint').textContent =
+                'Terdeteksi LAN: ' + d.subnets.map(x => x.cidr + ' (' + x.name + ', IP: ' + x.ip + ')').join(' | ');
+            } else {
+              document.getElementById('scanSubnetHint').textContent = 'Tidak ada adapter LAN lokal terdeteksi.';
+            }
+          } catch { }
+        }
+
+        function closeCamScanModal() {
+          document.getElementById('camScanModal').classList.remove('open');
+        }
+
+        function onScanModeChange() {
+          const mode = document.getElementById('scanMode').value;
+          const rangeBox = document.getElementById('scanRangeBox');
+          rangeBox.style.display = mode === 'range' ? 'grid' : 'none';
+        }
+
+        async function runCamScan() {
+          const btn = document.getElementById('btnRunCamScan');
+          const mode = document.getElementById('scanMode').value;
+          const startIp = document.getElementById('scanStartIp').value.trim();
+          const endIp = document.getElementById('scanEndIp').value.trim();
+          const cidr = document.getElementById('scanCidr').value.trim();
+          const username = document.getElementById('scanUser').value.trim();
+          const password = document.getElementById('scanPass').value;
+          const portsRaw = document.getElementById('scanPorts').value.trim();
+          const ports = portsRaw.split(/[,\s]+/).map(Number).filter(p => Number.isInteger(p) && p > 0 && p <= 65535);
+
+          btn.disabled = true;
+          btn.textContent = 'Scanning...';
+          showMsg('camScanMsg', true, 'Sedang memindai jaringan lokal, mohon tunggu beberapa detik...');
+          document.getElementById('camScanResults').innerHTML =
+            '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Scanning jaringan...</td></tr>';
+
+          try {
+            const r = await fetch('/api/cameras/discover', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode,
+                cidr,
+                startIp,
+                endIp,
+                ports: ports.length ? ports : [554],
+                includeOnvif: document.getElementById('scanIncludeOnvif').checked,
+                username,
+                password
+              })
+            });
+            const d = await r.json();
+            if (!d.ok) {
+              showMsg('camScanMsg', false, d.error || 'Gagal melakukan scan.');
+              document.getElementById('camScanResults').innerHTML = '';
+              return;
+            }
+            discoveredCamsList = d.cameras || [];
+            const rangeInfo = d.scannedRange ? (' (' + d.scannedRange.startIp + ' – ' + d.scannedRange.endIp + ')') : '';
+            showMsg('camScanMsg', true,
+              'Selesai dalam ' + (d.durationMs / 1000).toFixed(1) + ' detik' + rangeInfo +
+              ': ditemukan ' + discoveredCamsList.length + ' kandidat kamera.'
+            );
+            renderDiscoveredCams();
+          } catch (err) {
+            showMsg('camScanMsg', false, 'Error scan: ' + err.message);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Mulai Scan';
+          }
+        }
+
+        function renderDiscoveredCams() {
+          const tbody = document.getElementById('camScanResults');
+          if (!discoveredCamsList.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Tidak ada kamera ditemukan pada target tersebut. Pastikan kamera menyala, satu switch/subnet, atau coba cek port/range IP.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = discoveredCamsList.map((c, idx) => {
+            const portsStr = (c.openPorts && c.openPorts.length) ? c.openPorts.join(', ') : '-';
+            const srcStr = (c.source || []).map(s => s.toUpperCase()).join(' + ');
+            const infoParts = [c.brand || 'onvif'];
+            if (c.name) infoParts.push(c.name);
+            else if (c.serverBanner) infoParts.push(c.serverBanner);
+
+            let rtspBadge = '<span style="color:#6b7280;">Belum diuji</span>';
+            if (c.rtspVerified) {
+              rtspBadge = '<span style="color:#15803d; font-weight:600;">✓ RTSP OK</span>';
+            } else if (c.rtspAuthStatus === 401) {
+              rtspBadge = '<span style="color:#b45309; font-weight:600;">Butuh User/Pass</span>';
+            } else if (c.rtspResponsive) {
+              rtspBadge = '<span style="color:#0369a1; font-weight:600;">RTSP Aktif</span>';
+            } else {
+              rtspBadge = '<span style="color:#9ca3af;">Tidak merespons RTSP</span>';
+            }
+
+            const existsInDraft = cfgCameras.some(x => String(x.ip || '').trim() === c.ip && !String(x.record_from || '').trim());
+            const statusStr = existsInDraft
+              ? '<span style="color:#0369a1; font-weight:600;">Ada di daftar</span>'
+              : (c.alreadyConfigured ? '<span style="color:#0369a1;">Terdaftar (' + esc((c.configuredIds || []).join(', ')) + ')</span>' : '<span style="color:#15803d;">Baru</span>');
+
+            return '<tr>' +
+              '<td style="font-family:Consolas,monospace; font-weight:600;">' + esc(c.ip) + '</td>' +
+              '<td>' + esc(infoParts.join(' · ')) + '</td>' +
+              '<td style="font-family:Consolas,monospace;">' + esc(portsStr) + ' <span style="color:#6b7280; font-size:11px;">(' + esc(srcStr) + ')</span></td>' +
+              '<td>' + rtspBadge + '</td>' +
+              '<td>' + statusStr + '</td>' +
+              '<td>' + (existsInDraft
+                ? '<button disabled style="opacity:0.6; cursor:not-allowed;">✓ Sudah di Daftar</button>'
+                : '<button class="ok" onclick="addDiscoveredCamera(' + idx + ')">+ Tambah ke Daftar</button>') + '</td>' +
+              '</tr>';
+          }).join('');
+        }
+
+        function addDiscoveredCamera(idx) {
+          const cam = discoveredCamsList[idx];
+          if (!cam) return;
+          const usedIds = new Set(cfgCameras.map(c => String(c.id || '').trim().toUpperCase()));
+          let counter = cfgCameras.length + 1;
+          let id = 'CAM-' + String(counter).padStart(2, '0');
+          while (usedIds.has(id.toUpperCase())) {
+            counter++;
+            id = 'CAM-' + String(counter).padStart(2, '0');
+          }
+          cfgCameras.push({
+            id,
+            meja: 'Meja ' + counter,
+            zona: cam.name ? cam.name.slice(0, 24) : '',
+            brand: cam.brand || 'onvif',
+            ip: cam.ip,
+            prefix: 'C' + String(counter).padStart(2, '0') + '|',
+            record_from: '',
+            enabled: true,
+            rtsp: cam.rtsp || ('rtsp://admin:PackTrack2026@' + cam.ip + ':554/Streaming/Channels/101'),
+            rtsp_sub: cam.rtsp_sub || ('rtsp://admin:PackTrack2026@' + cam.ip + ':554/Streaming/Channels/102')
+          });
+          cfgDirty = true;
+          renderCamEditTable();
+          renderDiscoveredCams();
+          const newIdx = cfgCameras.length - 1;
+          showMsg('camMsg', true, 'Kamera ' + cam.ip + ' ditambahkan sebagai ' + id + '. Lengkapi password jika belum diisi lalu klik "Simpan Pengaturan Kamera".');
+          if (!cam.rtspVerified) {
+            openCamConnModal(newIdx);
+          }
+        }
+
+        // ===== CODE 128B BARCODE SVG GENERATOR & HID PAIRING MODAL =====
+        const CODE128_PATTERNS = [
+          '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+          '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+          '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+          '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+          '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+          '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+          '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+          '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+          '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+          '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+          '114131', '311141', '411131', '211412', '211214', '211232', '2331112'
+        ];
+
+        function renderCode128Svg(text, height = 52) {
+          const s = String(text || '');
+          const codes = [104]; // Start Code B
+          let checksum = 104;
+          for (let i = 0; i < s.length; i++) {
+            const v = s.charCodeAt(i) - 32;
+            if (v < 0 || v > 94) continue;
+            codes.push(v);
+            checksum += v * (codes.length - 1);
+          }
+          codes.push(checksum % 103);
+          codes.push(106); // Stop
+
+          let x = 10; // Quiet zone left
+          const rects = [];
+          for (const code of codes) {
+            const pat = CODE128_PATTERNS[code];
+            for (let i = 0; i < pat.length; i++) {
+              const w = Number(pat[i]);
+              if (i % 2 === 0) {
+                rects.push('<rect x="' + x + '" y="0" width="' + w + '" height="' + height + '" fill="#000"/>');
+              }
+              x += w;
+            }
+          }
+          const totalW = x + 10;
+          return '<svg viewBox="0 0 ' + totalW + ' ' + height + '" style="width:100%; max-width:260px; height:' + height + 'px; background:#fff; display:block; margin:0 auto;">' +
+            rects.join('') + '</svg>';
+        }
+
+        let hidPairedCamIds = new Set();
+
+        async function openHidPairingModal() {
+          document.getElementById('hidPairingModal').classList.add('open');
+          document.getElementById('hidPairMsg').className = 'msg';
+          await loadHidPairedDevices();
+          renderPairingBarcodeCards();
+        }
+
+        function closeHidPairingModal() {
+          document.getElementById('hidPairingModal').classList.remove('open');
+        }
+
+        let hidDevicesList = [];
+
+        async function loadHidPairedDevices() {
+          try {
+            const r = await fetch('/api/hid/config');
+            const d = await r.json();
+            const tbody = document.getElementById('hidPairedBody');
+            hidDevicesList = d.devices || [];
+            hidPairedCamIds = new Set(hidDevicesList.map(x => x.cam_id));
+            renderPairingBarcodeCards();
+            if (!d.ok || !hidDevicesList.length) {
+              tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280; padding:12px;">Belum ada scanner USB HID yang di-pair. Colok scanner lalu tembak salah satu barcode PAIR di bawah.</td></tr>';
+              return;
+            }
+            tbody.innerHTML = hidDevicesList.map((dev, idx) => {
+              const lok = formatLokasi(dev.meja, dev.zona);
+              const seen = dev.last_seen ? new Date(dev.last_seen).toLocaleString('id-ID') : '-';
+              return '<tr>' +
+                '<td style="font-family:Consolas,monospace; font-size:11px;" title="' + esc(dev.deviceId) + '">' + esc(dev.shortId) + '</td>' +
+                '<td><strong>' + esc(dev.cam_id) + '</strong></td>' +
+                '<td>' + esc(lok) + '</td>' +
+                '<td style="font-size:11.5px;">' + esc(seen) + '</td>' +
+                '<td><button class="del" onclick="unpairHidDevice(' + idx + ')">Putus</button></td>' +
+                '</tr>';
+            }).join('');
+          } catch (err) {
+            showMsg('hidPairMsg', false, 'Gagal memuat daftar scanner HID: ' + err.message);
+          }
+        }
+
+        async function unpairHidDevice(idx) {
+          const dev = hidDevicesList[idx];
+          if (!dev) return;
+          const r = await fetch('/api/hid/unpair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ deviceId: dev.deviceId })
+          });
+          const d = await r.json();
+          showMsg('hidPairMsg', d.ok, d.ok ? d.message : d.error);
+          if (d.ok) await loadHidPairedDevices();
+        }
+
+        function renderPairingBarcodeCards() {
+          const active = cfgCameras.filter(c => c.enabled !== false);
+          const wrap = document.getElementById('hidBarcodeCards');
+          if (!active.length) {
+            wrap.innerHTML = '<div style="color:#6b7280;">Belum ada kamera/pos aktif.</div>';
+            return;
+          }
+          wrap.innerHTML = active.map(c => {
+            const pairCode = 'PAIR|' + c.id;
+            const lok = formatLokasi(c.meja, c.zona);
+            const isPaired = hidPairedCamIds.has(c.id);
+            const validAscii = /^[\x20-\x7E]+$/.test(pairCode);
+            const badge = isPaired
+              ? '<span style="display:inline-block; font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:99px; background:#dcfce7; color:#166534; margin-left:4px;">✓ Terhubung</span>'
+              : '<span style="display:inline-block; font-size:10.5px; padding:1px 6px; border-radius:99px; background:#f1f5f9; color:#64748b; margin-left:4px;">Belum pair</span>';
+            return '<div style="border:1px dashed ' + (isPaired ? '#16a34a' : '#94a3b8') + '; border-radius:6px; padding:10px; background:#fff; text-align:center;">' +
+              '<div style="font-weight:700; font-size:13px; color:#0f172a;">' + esc(c.id) + ' · ' + esc(lok) + badge + '</div>' +
+              '<div style="margin:8px 0;">' + (validAscii ? renderCode128Svg(pairCode, 48) : '<span style="color:#b91c1c;font-size:11px;">ID mengandung karakter non-ASCII</span>') + '</div>' +
+              '<div style="font-family:Consolas,monospace; font-size:12px; color:#334155;">' + esc(pairCode) + '</div>' +
+              '</div>';
+          }).join('');
+        }
+
+        function printPairingBarcodes() {
+          const active = cfgCameras.filter(c => c.enabled !== false);
+          if (!active.length) return alert('Belum ada pos aktif untuk dicetak.');
+          const cardsHtml = active.map(c => {
+            const pairCode = 'PAIR|' + c.id;
+            const lok = formatLokasi(c.meja, c.zona);
+            return '<div style="border:1.5px dashed #334155; border-radius:8px; padding:14px; text-align:center; page-break-inside:avoid;">' +
+              '<div style="font-weight:700; font-size:15px; margin-bottom:2px;">' + esc(c.id) + '</div>' +
+              '<div style="font-size:13px; color:#334155; margin-bottom:10px;">' + esc(lok) + '</div>' +
+              renderCode128Svg(pairCode, 60) +
+              '<div style="font-family:Consolas,monospace; font-size:13px; margin-top:6px; font-weight:600;">' + esc(pairCode) + '</div>' +
+              '<div style="font-size:11px; color:#64748b; margin-top:4px;">Scan barcode ini untuk mengunci scanner ke pos ini</div>' +
+              '</div>';
+          }).join('');
+          const w = window.open('', '_blank', 'width=900,height=700');
+          w.document.write('<!DOCTYPE html><html><head><title>Cetak Barcode Pairing PackTrack</title>' +
+            '<style>body{font-family:Segoe UI,Arial,sans-serif;padding:20px;} .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;} @media print{button{display:none;}}</style>' +
+            '</head><body><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">' +
+            '<h2 style="margin:0;">Stiker Barcode Pairing Scanner Meja — PackTrack</h2>' +
+            '<button onclick="window.print()" style="padding:8px 14px;font-size:14px;cursor:pointer;">🖨️ Cetak</button></div>' +
+            '<div class="grid">' + cardsHtml + '</div></body></html>');
+          w.document.close();
+        }
+
+        // ===== CEK FRAMING SNAPSHOT MODAL =====
+        let framingCamIdx = -1;
+
+        function openFramingModal(idx) {
+          framingCamIdx = idx;
+          const c = cfgCameras[idx];
+          if (!c) return;
+          document.getElementById('framingTitle').textContent =
+            'Cek Framing: ' + c.id + ' (' + formatLokasi(c.meja, c.zona) + ')';
+          document.getElementById('framingImg').style.display = 'none';
+          document.getElementById('framingOverlay').style.display = 'none';
+          document.getElementById('framingPlaceholder').style.display = 'block';
+          document.getElementById('framingModal').classList.add('open');
+          refreshFramingSnapshot();
+        }
+
+        function closeFramingModal() {
+          document.getElementById('framingModal').classList.remove('open');
+        }
+
+        document.addEventListener('keydown', e => {
+          if (e.key !== 'Escape') return;
+          ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal', 'licenseModal', 'camConnModal'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.classList.contains('open')) el.classList.remove('open');
+          });
         });
-        const d = await r.json();
-        showMsg('camMsg', d.ok, d.ok ? d.message : d.error);
-        if (d.ok) {
-          cfgDirty = false;
-          setTimeout(loadStatus, 2500);
+
+        function toggleFramingOverlay() {
+          const img = document.getElementById('framingImg');
+          const chk = document.getElementById('framingShowGuide');
+          const ov = document.getElementById('framingOverlay');
+          if (ov) ov.style.display = (img.style.display !== 'none' && chk.checked) ? 'flex' : 'none';
         }
-      } catch (err) {
-        showMsg('camMsg', false, 'Gagal menyimpan cameras.json: ' + err.message);
-      }
-    }
 
-    loadStatus(); loadScans();
-    connectAdminScanEvents();
-    setInterval(loadStatus, 15000);
+        async function refreshFramingSnapshot() {
+          const c = cfgCameras[framingCamIdx];
+          if (!c) return;
+          const btn = document.getElementById('btnFramingRefresh');
+          btn.disabled = true;
+          btn.textContent = 'Mengambil foto...';
+          showMsg('framingMsg', true, 'Mengambil 1 frame snapshot dari kamera RTSP...');
 
-    // ===== SERVER FOLDER PICKER MODAL =====
-    let fpTargetInputId = '';
-    let fpCurrentPath = '';
-    let fpParentPath = '';
-
-    async function openFolderPicker(inputId) {
-      fpTargetInputId = inputId;
-      const curVal = (document.getElementById(inputId).value || '').trim();
-      document.getElementById('storageMsg').className = 'msg';
-      document.getElementById('folderPickerModal').classList.add('open');
-      document.getElementById('fpNewFolderName').value = '';
-      document.getElementById('fpMsg').className = 'msg';
-      // Try opening current path; if it doesn't exist yet, fall back to drive list
-      const ok = curVal ? await loadFolderPickerPath(curVal, true) : false;
-      if (!ok) await loadFolderPickerPath('');
-    }
-
-    function closeFolderPicker() {
-      document.getElementById('folderPickerModal').classList.remove('open');
-    }
-
-    async function loadFolderPickerPath(dirPath, silent = false) {
-      try {
-        const r = await fetch('/api/storage/browse?path=' + encodeURIComponent(dirPath || ''));
-        const txt = await r.text();
-        let d;
-        try { d = JSON.parse(txt); } catch {
-          if (!silent) showMsg('fpMsg', false, 'Server belum di-restart setelah update (endpoint /api/storage/browse belum aktif). Jalankan: pm2 restart packtrack-server');
-          return false;
-        }
-        if (!d.ok) {
-          if (!silent) showMsg('fpMsg', false, d.error || 'Gagal membuka folder');
-          return false;
-        }
-        fpCurrentPath = d.current || '';
-        fpParentPath = d.parent || '';
-        document.getElementById('fpCurPath').textContent = fpCurrentPath || 'Pilih Drive (PC Server)';
-        document.getElementById('fpBtnUp').disabled = (d.mode === 'drives');
-        document.getElementById('fpBtnSelect').disabled = !fpCurrentPath;
-        document.getElementById('fpBtnCreate').disabled = !fpCurrentPath;
-
-        const listEl = document.getElementById('fpList');
-        window._fpDirs = d.dirs || [];
-        if (!window._fpDirs.length) {
-          listEl.innerHTML = '<div style="padding:12px; color:#6b7280; font-size:12px;">Folder ini kosong (belum ada subfolder). Anda bisa langsung klik <strong>Pilih Folder Ini</strong> atau buat folder baru di bawah.</div>';
-        } else {
-          listEl.innerHTML = window._fpDirs.map((item, fIdx) =>
-            '<div class="folder-row" onclick="loadFolderPickerPath(window._fpDirs[' + fIdx + '].path)">' +
-            '<span>' + (d.mode === 'drives' ? '💾' : '📁') + '</span>' +
-            '<span style="font-family:Consolas,monospace;">' + esc(item.name) + '</span>' +
-            '</div>'
-          ).join('');
-        }
-        return true;
-      } catch (err) {
-        if (!silent) showMsg('fpMsg', false, 'Gagal menghubungi server: ' + err.message);
-        return false;
-      }
-    }
-
-    async function createFolderInPicker() {
-      if (!fpCurrentPath) return showMsg('fpMsg', false, 'Pilih drive terlebih dahulu sebelum membuat folder.');
-      const name = (document.getElementById('fpNewFolderName').value || '').trim().replace(/[\\/:*?"<>|]/g, '');
-      if (!name) return showMsg('fpMsg', false, 'Masukkan nama folder baru.');
-      const base = fpCurrentPath.endsWith('/') ? fpCurrentPath.slice(0, -1) : fpCurrentPath;
-      const newPath = base + '/' + name;
-      try {
-        const r = await fetch('/api/storage/test', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: newPath })
-        });
-        const d = await r.json();
-        if (!d.ok) return showMsg('fpMsg', false, d.error || 'Gagal membuat folder');
-        document.getElementById('fpNewFolderName').value = '';
-        showMsg('fpMsg', true, 'Folder dibuat: ' + d.resolved);
-        await loadFolderPickerPath(newPath);
-      } catch (err) {
-        showMsg('fpMsg', false, 'Error: ' + err.message);
-      }
-    }
-
-    function confirmFolderPicker() {
-      if (!fpCurrentPath || !fpTargetInputId) return;
-      document.getElementById(fpTargetInputId).value = fpCurrentPath;
-      closeFolderPicker();
-      showMsg('storageMsg', true, 'Folder dipilih: ' + fpCurrentPath + ' — klik "Simpan Pengaturan Storage" untuk menerapkan.');
-    }
-
-    // ===== SCAN KAMERA LOKAL / RANGE IP MODAL =====
-    let discoveredCamsList = [];
-    let scanRangeEdited = false;
-
-    async function openCamScanModal() {
-      document.getElementById('camScanModal').classList.add('open');
-      document.getElementById('camScanMsg').className = 'msg';
-      document.getElementById('camScanResults').innerHTML =
-        '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Klik <strong>Mulai Scan</strong> untuk mendeteksi kamera di switch lokal atau range IP.</td></tr>';
-      onScanModeChange();
-
-      try {
-        const r = await fetch('/api/cameras/subnets');
-        const d = await r.json();
-        if (d.ok && Array.isArray(d.subnets) && d.subnets.length) {
-          const s = d.subnets[0];
-          if (!scanRangeEdited || !document.getElementById('scanStartIp').value.trim()) {
-            document.getElementById('scanStartIp').value = s.rangeStart || '';
-            document.getElementById('scanEndIp').value = s.rangeEnd || '';
+          let rtspToUse = c.rtsp || '';
+          if (!rtspToUse && c.record_from) {
+            const parent = cfgCameras.find(p => p.id === c.record_from);
+            if (parent) rtspToUse = parent.rtsp || '';
           }
-          document.getElementById('scanSubnetHint').textContent =
-            'Terdeteksi LAN: ' + d.subnets.map(x => x.cidr + ' (' + x.name + ', IP: ' + x.ip + ')').join(' | ');
-        } else {
-          document.getElementById('scanSubnetHint').textContent = 'Tidak ada adapter LAN lokal terdeteksi.';
-        }
-      } catch { }
-    }
 
-    function closeCamScanModal() {
-      document.getElementById('camScanModal').classList.remove('open');
-    }
-
-    function onScanModeChange() {
-      const mode = document.getElementById('scanMode').value;
-      const rangeBox = document.getElementById('scanRangeBox');
-      rangeBox.style.display = mode === 'range' ? 'grid' : 'none';
-    }
-
-    async function runCamScan() {
-      const btn = document.getElementById('btnRunCamScan');
-      const mode = document.getElementById('scanMode').value;
-      const startIp = document.getElementById('scanStartIp').value.trim();
-      const endIp = document.getElementById('scanEndIp').value.trim();
-      const cidr = document.getElementById('scanCidr').value.trim();
-      const username = document.getElementById('scanUser').value.trim();
-      const password = document.getElementById('scanPass').value;
-      const portsRaw = document.getElementById('scanPorts').value.trim();
-      const ports = portsRaw.split(/[,\s]+/).map(Number).filter(p => Number.isInteger(p) && p > 0 && p <= 65535);
-
-      btn.disabled = true;
-      btn.textContent = 'Scanning...';
-      showMsg('camScanMsg', true, 'Sedang memindai jaringan lokal, mohon tunggu beberapa detik...');
-      document.getElementById('camScanResults').innerHTML =
-        '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Scanning jaringan...</td></tr>';
-
-      try {
-        const r = await fetch('/api/cameras/discover', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode,
-            cidr,
-            startIp,
-            endIp,
-            ports: ports.length ? ports : [554],
-            includeOnvif: document.getElementById('scanIncludeOnvif').checked,
-            username,
-            password
-          })
-        });
-        const d = await r.json();
-        if (!d.ok) {
-          showMsg('camScanMsg', false, d.error || 'Gagal melakukan scan.');
-          document.getElementById('camScanResults').innerHTML = '';
-          return;
-        }
-        discoveredCamsList = d.cameras || [];
-        const rangeInfo = d.scannedRange ? (' (' + d.scannedRange.startIp + ' – ' + d.scannedRange.endIp + ')') : '';
-        showMsg('camScanMsg', true,
-          'Selesai dalam ' + (d.durationMs / 1000).toFixed(1) + ' detik' + rangeInfo +
-          ': ditemukan ' + discoveredCamsList.length + ' kandidat kamera.'
-        );
-        renderDiscoveredCams();
-      } catch (err) {
-        showMsg('camScanMsg', false, 'Error scan: ' + err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Mulai Scan';
-      }
-    }
-
-    function renderDiscoveredCams() {
-      const tbody = document.getElementById('camScanResults');
-      if (!discoveredCamsList.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#6b7280; padding:16px;">Tidak ada kamera ditemukan pada target tersebut. Pastikan kamera menyala, satu switch/subnet, atau coba cek port/range IP.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = discoveredCamsList.map((c, idx) => {
-        const portsStr = (c.openPorts && c.openPorts.length) ? c.openPorts.join(', ') : '-';
-        const srcStr = (c.source || []).map(s => s.toUpperCase()).join(' + ');
-        const infoParts = [c.brand || 'onvif'];
-        if (c.name) infoParts.push(c.name);
-        else if (c.serverBanner) infoParts.push(c.serverBanner);
-
-        let rtspBadge = '<span style="color:#6b7280;">Belum diuji</span>';
-        if (c.rtspVerified) {
-          rtspBadge = '<span style="color:#15803d; font-weight:600;">✓ RTSP OK</span>';
-        } else if (c.rtspAuthStatus === 401) {
-          rtspBadge = '<span style="color:#b45309; font-weight:600;">Butuh User/Pass</span>';
-        } else if (c.rtspResponsive) {
-          rtspBadge = '<span style="color:#0369a1; font-weight:600;">RTSP Aktif</span>';
-        } else {
-          rtspBadge = '<span style="color:#9ca3af;">Tidak merespons RTSP</span>';
-        }
-
-        const existsInDraft = cfgCameras.some(x => String(x.ip || '').trim() === c.ip && !String(x.record_from || '').trim());
-        const statusStr = existsInDraft
-          ? '<span style="color:#0369a1; font-weight:600;">Ada di daftar</span>'
-          : (c.alreadyConfigured ? '<span style="color:#0369a1;">Terdaftar (' + esc((c.configuredIds || []).join(', ')) + ')</span>' : '<span style="color:#15803d;">Baru</span>');
-
-        return '<tr>' +
-          '<td style="font-family:Consolas,monospace; font-weight:600;">' + esc(c.ip) + '</td>' +
-          '<td>' + esc(infoParts.join(' · ')) + '</td>' +
-          '<td style="font-family:Consolas,monospace;">' + esc(portsStr) + ' <span style="color:#6b7280; font-size:11px;">(' + esc(srcStr) + ')</span></td>' +
-          '<td>' + rtspBadge + '</td>' +
-          '<td>' + statusStr + '</td>' +
-          '<td>' + (existsInDraft
-            ? '<button disabled style="opacity:0.6; cursor:not-allowed;">✓ Sudah di Daftar</button>'
-            : '<button class="ok" onclick="addDiscoveredCamera(' + idx + ')">+ Tambah ke Daftar</button>') + '</td>' +
-          '</tr>';
-      }).join('');
-    }
-
-    function addDiscoveredCamera(idx) {
-      const cam = discoveredCamsList[idx];
-      if (!cam) return;
-      const usedIds = new Set(cfgCameras.map(c => String(c.id || '').trim().toUpperCase()));
-      let counter = cfgCameras.length + 1;
-      let id = 'CAM-' + String(counter).padStart(2, '0');
-      while (usedIds.has(id.toUpperCase())) {
-        counter++;
-        id = 'CAM-' + String(counter).padStart(2, '0');
-      }
-      cfgCameras.push({
-        id,
-        meja: 'Meja ' + counter,
-        zona: cam.name ? cam.name.slice(0, 24) : '',
-        brand: cam.brand || 'onvif',
-        ip: cam.ip,
-        prefix: 'C' + String(counter).padStart(2, '0') + '|',
-        record_from: '',
-        enabled: true,
-        rtsp: cam.rtsp || ('rtsp://admin:PackTrack2026@' + cam.ip + ':554/Streaming/Channels/101'),
-        rtsp_sub: cam.rtsp_sub || ('rtsp://admin:PackTrack2026@' + cam.ip + ':554/Streaming/Channels/102')
-      });
-      cfgDirty = true;
-      renderCamEditTable();
-      renderDiscoveredCams();
-      const newIdx = cfgCameras.length - 1;
-      showMsg('camMsg', true, 'Kamera ' + cam.ip + ' ditambahkan sebagai ' + id + '. Lengkapi password jika belum diisi lalu klik "Simpan Pengaturan Kamera".');
-      if (!cam.rtspVerified) {
-        openCamConnModal(newIdx);
-      }
-    }
-
-    // ===== CODE 128B BARCODE SVG GENERATOR & HID PAIRING MODAL =====
-    const CODE128_PATTERNS = [
-      '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
-      '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
-      '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
-      '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
-      '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
-      '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
-      '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
-      '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
-      '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
-      '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
-      '114131', '311141', '411131', '211412', '211214', '211232', '2331112'
-    ];
-
-    function renderCode128Svg(text, height = 52) {
-      const s = String(text || '');
-      const codes = [104]; // Start Code B
-      let checksum = 104;
-      for (let i = 0; i < s.length; i++) {
-        const v = s.charCodeAt(i) - 32;
-        if (v < 0 || v > 94) continue;
-        codes.push(v);
-        checksum += v * (codes.length - 1);
-      }
-      codes.push(checksum % 103);
-      codes.push(106); // Stop
-
-      let x = 10; // Quiet zone left
-      const rects = [];
-      for (const code of codes) {
-        const pat = CODE128_PATTERNS[code];
-        for (let i = 0; i < pat.length; i++) {
-          const w = Number(pat[i]);
-          if (i % 2 === 0) {
-            rects.push('<rect x="' + x + '" y="0" width="' + w + '" height="' + height + '" fill="#000"/>');
+          try {
+            const r = await fetch('/api/cameras/snapshot', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ cam_id: c.record_from || c.id, rtsp: rtspToUse })
+            });
+            const d = await r.json();
+            if (!d.ok) {
+              let errTxt = (d.error || 'Gagal') + (d.detail ? ' | ' + d.detail : '');
+              if (/401|Unauthorized/i.test(errTxt)) {
+                errTxt += ' — Cek kembali user/password RTSP. Jika password sudah benar, kemungkinan kamera ter-lock sementara (±30 menit) akibat gagal auth sebelumnya; reboot PoE/power kamera atau tunggu 30 menit sebelum mencoba lagi.';
+              }
+              showMsg('framingMsg', false, errTxt);
+              return;
+            }
+            const img = document.getElementById('framingImg');
+            img.src = d.dataUrl;
+            img.style.display = 'block';
+            document.getElementById('framingPlaceholder').style.display = 'none';
+            toggleFramingOverlay();
+            showMsg('framingMsg', true, 'Snapshot diambil pada ' + d.timestamp + '. Tempel lakban batas aman meja di dalam kotak kuning.');
+          } catch (err) {
+            showMsg('framingMsg', false, 'Gagal terhubung ke server: ' + err.message);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = '↻ Ambil Ulang Foto';
           }
-          x += w;
         }
-      }
-      const totalW = x + 10;
-      return '<svg viewBox="0 0 ' + totalW + ' ' + height + '" style="width:100%; max-width:260px; height:' + height + 'px; background:#fff; display:block; margin:0 auto;">' +
-        rects.join('') + '</svg>';
-    }
 
-    let hidPairedCamIds = new Set();
+        // ===== LISENSI & AKTIVASI PERANGKAT =====
+        let currentLicenseInfo = null;
 
-    async function openHidPairingModal() {
-      document.getElementById('hidPairingModal').classList.add('open');
-      document.getElementById('hidPairMsg').className = 'msg';
-      await loadHidPairedDevices();
-      renderPairingBarcodeCards();
-    }
+        function renderLicensePill(lic) {
+          currentLicenseInfo = lic || null;
+          const pill = document.getElementById('licPill');
+          const banner = document.getElementById('licGlobalBanner');
+          const bannerText = document.getElementById('licGlobalText');
+          const bannerTitle = document.getElementById('licGlobalTitle');
+          const bannerReason = document.getElementById('licGlobalReason');
+          const bannerSub = document.getElementById('licGlobalSub');
+          const bannerMid = document.getElementById('licGlobalMid');
+          const bannerBtn = document.getElementById('licGlobalBtn');
+          const cardStatus = document.getElementById('licCardStatus');
+          const cardMid = document.getElementById('licCardMid');
+          const btnDeact = document.getElementById('btnDeactivateLic');
+          if (cardMid && lic) cardMid.textContent = lic.machineId || '--';
+          if (bannerMid && lic) bannerMid.textContent = lic.machineId || '--';
+          if (btnDeact && lic) btnDeact.style.display = (lic.enforced && lic.hasFile) ? '' : 'none';
 
-    function closeHidPairingModal() {
-      document.getElementById('hidPairingModal').classList.remove('open');
-    }
-
-    let hidDevicesList = [];
-
-    async function loadHidPairedDevices() {
-      try {
-        const r = await fetch('/api/hid/config');
-        const d = await r.json();
-        const tbody = document.getElementById('hidPairedBody');
-        hidDevicesList = d.devices || [];
-        hidPairedCamIds = new Set(hidDevicesList.map(x => x.cam_id));
-        renderPairingBarcodeCards();
-        if (!d.ok || !hidDevicesList.length) {
-          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280; padding:12px;">Belum ada scanner USB HID yang di-pair. Colok scanner lalu tembak salah satu barcode PAIR di bawah.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = hidDevicesList.map((dev, idx) => {
-          const lok = formatLokasi(dev.meja, dev.zona);
-          const seen = dev.last_seen ? new Date(dev.last_seen).toLocaleString('id-ID') : '-';
-          return '<tr>' +
-            '<td style="font-family:Consolas,monospace; font-size:11px;" title="' + esc(dev.deviceId) + '">' + esc(dev.shortId) + '</td>' +
-            '<td><strong>' + esc(dev.cam_id) + '</strong></td>' +
-            '<td>' + esc(lok) + '</td>' +
-            '<td style="font-size:11.5px;">' + esc(seen) + '</td>' +
-            '<td><button class="del" onclick="unpairHidDevice(' + idx + ')">Putus</button></td>' +
-            '</tr>';
-        }).join('');
-      } catch (err) {
-        showMsg('hidPairMsg', false, 'Gagal memuat daftar scanner HID: ' + err.message);
-      }
-    }
-
-    async function unpairHidDevice(idx) {
-      const dev = hidDevicesList[idx];
-      if (!dev) return;
-      const r = await fetch('/api/hid/unpair', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId: dev.deviceId })
-      });
-      const d = await r.json();
-      showMsg('hidPairMsg', d.ok, d.ok ? d.message : d.error);
-      if (d.ok) await loadHidPairedDevices();
-    }
-
-    function renderPairingBarcodeCards() {
-      const active = cfgCameras.filter(c => c.enabled !== false);
-      const wrap = document.getElementById('hidBarcodeCards');
-      if (!active.length) {
-        wrap.innerHTML = '<div style="color:#6b7280;">Belum ada kamera/pos aktif.</div>';
-        return;
-      }
-      wrap.innerHTML = active.map(c => {
-        const pairCode = 'PAIR|' + c.id;
-        const lok = formatLokasi(c.meja, c.zona);
-        const isPaired = hidPairedCamIds.has(c.id);
-        const validAscii = /^[\x20-\x7E]+$/.test(pairCode);
-        const badge = isPaired
-          ? '<span style="display:inline-block; font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:99px; background:#dcfce7; color:#166534; margin-left:4px;">✓ Terhubung</span>'
-          : '<span style="display:inline-block; font-size:10.5px; padding:1px 6px; border-radius:99px; background:#f1f5f9; color:#64748b; margin-left:4px;">Belum pair</span>';
-        return '<div style="border:1px dashed ' + (isPaired ? '#16a34a' : '#94a3b8') + '; border-radius:6px; padding:10px; background:#fff; text-align:center;">' +
-          '<div style="font-weight:700; font-size:13px; color:#0f172a;">' + esc(c.id) + ' · ' + esc(lok) + badge + '</div>' +
-          '<div style="margin:8px 0;">' + (validAscii ? renderCode128Svg(pairCode, 48) : '<span style="color:#b91c1c;font-size:11px;">ID mengandung karakter non-ASCII</span>') + '</div>' +
-          '<div style="font-family:Consolas,monospace; font-size:12px; color:#334155;">' + esc(pairCode) + '</div>' +
-          '</div>';
-      }).join('');
-    }
-
-    function printPairingBarcodes() {
-      const active = cfgCameras.filter(c => c.enabled !== false);
-      if (!active.length) return alert('Belum ada pos aktif untuk dicetak.');
-      const cardsHtml = active.map(c => {
-        const pairCode = 'PAIR|' + c.id;
-        const lok = formatLokasi(c.meja, c.zona);
-        return '<div style="border:1.5px dashed #334155; border-radius:8px; padding:14px; text-align:center; page-break-inside:avoid;">' +
-          '<div style="font-weight:700; font-size:15px; margin-bottom:2px;">' + esc(c.id) + '</div>' +
-          '<div style="font-size:13px; color:#334155; margin-bottom:10px;">' + esc(lok) + '</div>' +
-          renderCode128Svg(pairCode, 60) +
-          '<div style="font-family:Consolas,monospace; font-size:13px; margin-top:6px; font-weight:600;">' + esc(pairCode) + '</div>' +
-          '<div style="font-size:11px; color:#64748b; margin-top:4px;">Scan barcode ini untuk mengunci scanner ke pos ini</div>' +
-          '</div>';
-      }).join('');
-      const w = window.open('', '_blank', 'width=900,height=700');
-      w.document.write('<!DOCTYPE html><html><head><title>Cetak Barcode Pairing PackTrack</title>' +
-        '<style>body{font-family:Segoe UI,Arial,sans-serif;padding:20px;} .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;} @media print{button{display:none;}}</style>' +
-        '</head><body><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">' +
-        '<h2 style="margin:0;">Stiker Barcode Pairing Scanner Meja — PackTrack</h2>' +
-        '<button onclick="window.print()" style="padding:8px 14px;font-size:14px;cursor:pointer;">🖨️ Cetak</button></div>' +
-        '<div class="grid">' + cardsHtml + '</div></body></html>');
-      w.document.close();
-    }
-
-    // ===== CEK FRAMING SNAPSHOT MODAL =====
-    let framingCamIdx = -1;
-
-    function openFramingModal(idx) {
-      framingCamIdx = idx;
-      const c = cfgCameras[idx];
-      if (!c) return;
-      document.getElementById('framingTitle').textContent =
-        'Cek Framing: ' + c.id + ' (' + formatLokasi(c.meja, c.zona) + ')';
-      document.getElementById('framingImg').style.display = 'none';
-      document.getElementById('framingOverlay').style.display = 'none';
-      document.getElementById('framingPlaceholder').style.display = 'block';
-      document.getElementById('framingModal').classList.add('open');
-      refreshFramingSnapshot();
-    }
-
-    function closeFramingModal() {
-      document.getElementById('framingModal').classList.remove('open');
-    }
-
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape') return;
-      ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal', 'licenseModal', 'camConnModal'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el && el.classList.contains('open')) el.classList.remove('open');
-      });
-    });
-
-    function toggleFramingOverlay() {
-      const img = document.getElementById('framingImg');
-      const chk = document.getElementById('framingShowGuide');
-      const ov = document.getElementById('framingOverlay');
-      if (ov) ov.style.display = (img.style.display !== 'none' && chk.checked) ? 'flex' : 'none';
-    }
-
-    async function refreshFramingSnapshot() {
-      const c = cfgCameras[framingCamIdx];
-      if (!c) return;
-      const btn = document.getElementById('btnFramingRefresh');
-      btn.disabled = true;
-      btn.textContent = 'Mengambil foto...';
-      showMsg('framingMsg', true, 'Mengambil 1 frame snapshot dari kamera RTSP...');
-
-      let rtspToUse = c.rtsp || '';
-      if (!rtspToUse && c.record_from) {
-        const parent = cfgCameras.find(p => p.id === c.record_from);
-        if (parent) rtspToUse = parent.rtsp || '';
-      }
-
-      try {
-        const r = await fetch('/api/cameras/snapshot', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cam_id: c.record_from || c.id, rtsp: rtspToUse })
-        });
-        const d = await r.json();
-        if (!d.ok) {
-          let errTxt = (d.error || 'Gagal') + (d.detail ? ' | ' + d.detail : '');
-          if (/401|Unauthorized/i.test(errTxt)) {
-            errTxt += ' — Cek kembali user/password RTSP. Jika password sudah benar, kemungkinan kamera ter-lock sementara (±30 menit) akibat gagal auth sebelumnya; reboot PoE/power kamera atau tunggu 30 menit sebelum mencoba lagi.';
+          if (pill && lic) {
+            if (lic.enforced && !lic.valid) {
+              pill.style.display = '';
+              pill.className = 'pill stop';
+              pill.textContent = 'MODE DEMO';
+            } else {
+              pill.style.display = 'none';
+            }
           }
-          showMsg('framingMsg', false, errTxt);
-          return;
-        }
-        const img = document.getElementById('framingImg');
-        img.src = d.dataUrl;
-        img.style.display = 'block';
-        document.getElementById('framingPlaceholder').style.display = 'none';
-        toggleFramingOverlay();
-        showMsg('framingMsg', true, 'Snapshot diambil pada ' + d.timestamp + '. Tempel lakban batas aman meja di dalam kotak kuning.');
-      } catch (err) {
-        showMsg('framingMsg', false, 'Gagal terhubung ke server: ' + err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '↻ Ambil Ulang Foto';
-      }
-    }
 
-    // ===== LISENSI & AKTIVASI PERANGKAT =====
-    let currentLicenseInfo = null;
-
-    function renderLicensePill(lic) {
-      currentLicenseInfo = lic || null;
-      const pill = document.getElementById('licPill');
-      const banner = document.getElementById('licGlobalBanner');
-      const bannerText = document.getElementById('licGlobalText');
-      const bannerTitle = document.getElementById('licGlobalTitle');
-      const bannerReason = document.getElementById('licGlobalReason');
-      const bannerSub = document.getElementById('licGlobalSub');
-      const bannerMid = document.getElementById('licGlobalMid');
-      const bannerBtn = document.getElementById('licGlobalBtn');
-      const cardStatus = document.getElementById('licCardStatus');
-      const cardMid = document.getElementById('licCardMid');
-      const btnDeact = document.getElementById('btnDeactivateLic');
-      if (cardMid && lic) cardMid.textContent = lic.machineId || '--';
-      if (bannerMid && lic) bannerMid.textContent = lic.machineId || '--';
-      if (btnDeact && lic) btnDeact.style.display = (lic.enforced && lic.hasFile) ? '' : 'none';
-
-      if (pill && lic) {
-        if (lic.enforced && !lic.valid) {
-          pill.style.display = '';
-          pill.className = 'pill stop';
-          pill.textContent = 'MODE DEMO';
-        } else {
-          pill.style.display = 'none';
-        }
-      }
-
-      if (banner && lic) {
-        if (lic.enforced && !lic.valid) {
-          banner.style.display = 'flex';
-          banner.style.background = '#fef2f2';
-          banner.style.borderColor = '#fca5a5';
-          banner.style.borderLeftColor = '#dc2626';
-          if (bannerText) bannerText.style.color = '#7f1d1d';
-          if (bannerTitle) bannerTitle.textContent = '⚠ PackTrack Mode Demo (Belum Diaktivasi):';
-          if (bannerReason) bannerReason.textContent = lic.reason || 'Kode aktivasi belum dimasukkan.';
-          if (bannerSub) bannerSub.textContent = 'Maks. 1 kamera fisik & 20 scan/hari (+ watermark DEMO pada export).';
-          if (bannerBtn) {
-            bannerBtn.textContent = 'Aktivasi Sekarang';
-            bannerBtn.style.background = '#dc2626';
-            bannerBtn.style.borderColor = '#b91c1c';
+          if (banner && lic) {
+            if (lic.enforced && !lic.valid) {
+              banner.style.display = 'flex';
+              banner.style.background = '#fef2f2';
+              banner.style.borderColor = '#fca5a5';
+              banner.style.borderLeftColor = '#dc2626';
+              if (bannerText) bannerText.style.color = '#7f1d1d';
+              if (bannerTitle) bannerTitle.textContent = '⚠ PackTrack Mode Demo (Belum Diaktivasi):';
+              if (bannerReason) bannerReason.textContent = lic.reason || 'Kode aktivasi belum dimasukkan.';
+              if (bannerSub) bannerSub.textContent = 'Maks. 1 kamera fisik & 20 scan/hari (+ watermark DEMO pada export).';
+              if (bannerBtn) {
+                bannerBtn.textContent = 'Aktivasi Sekarang';
+                bannerBtn.style.background = '#dc2626';
+                bannerBtn.style.borderColor = '#b91c1c';
+              }
+            } else if (lic.enforced && lic.valid && lic.daysLeft !== null && lic.daysLeft <= 7) {
+              banner.style.display = 'flex';
+              banner.style.background = '#fffbeb';
+              banner.style.borderColor = '#fcd34d';
+              banner.style.borderLeftColor = '#d97706';
+              if (bannerText) bannerText.style.color = '#78350f';
+              if (bannerTitle) bannerTitle.textContent = '⚠ Masa Berlaku Lisensi Hampir Habis:';
+              if (bannerReason) bannerReason.textContent = 'Tersisa ' + lic.daysLeft + ' hari (berakhir ' + lic.expiresAt + ').';
+              if (bannerSub) bannerSub.textContent = 'Segera perpanjang agar tidak turun ke Mode Demo.';
+              if (bannerBtn) {
+                bannerBtn.textContent = 'Perpanjang Lisensi';
+                bannerBtn.style.background = '#d97706';
+                bannerBtn.style.borderColor = '#b45309';
+              }
+            } else {
+              banner.style.display = 'none';
+            }
           }
-        } else if (lic.enforced && lic.valid && lic.daysLeft !== null && lic.daysLeft <= 7) {
-          banner.style.display = 'flex';
-          banner.style.background = '#fffbeb';
-          banner.style.borderColor = '#fcd34d';
-          banner.style.borderLeftColor = '#d97706';
-          if (bannerText) bannerText.style.color = '#78350f';
-          if (bannerTitle) bannerTitle.textContent = '⚠ Masa Berlaku Lisensi Hampir Habis:';
-          if (bannerReason) bannerReason.textContent = 'Tersisa ' + lic.daysLeft + ' hari (berakhir ' + lic.expiresAt + ').';
-          if (bannerSub) bannerSub.textContent = 'Segera perpanjang agar tidak turun ke Mode Demo.';
-          if (bannerBtn) {
-            bannerBtn.textContent = 'Perpanjang Lisensi';
-            bannerBtn.style.background = '#d97706';
-            bannerBtn.style.borderColor = '#b45309';
+
+          if (cardStatus && lic) {
+            if (!lic.enforced) {
+              cardStatus.innerHTML = '<span style="color:#b45309; font-weight:600;">Mode Internal</span> <span style="color:#525d6d;">(Public Key belum dipasang di license.js)</span>';
+            } else if (lic.valid) {
+              cardStatus.innerHTML = '<span style="color:#15803d; font-weight:600;">✓ Aktif: ' + esc(lic.client) + '</span> · ' + esc(lic.reason) +
+                (lic.maxCams > 0 ? ' · Maks. <strong>' + lic.maxCams + '</strong> kamera fisik' : ' · Unlimited kamera');
+            } else {
+              cardStatus.innerHTML = '<span style="color:#b91c1c; font-weight:600;">✕ ' + esc(lic.reason || 'Belum aktif') + '</span>';
+            }
           }
-        } else {
-          banner.style.display = 'none';
         }
-      }
 
-      if (cardStatus && lic) {
-        if (!lic.enforced) {
-          cardStatus.innerHTML = '<span style="color:#b45309; font-weight:600;">Mode Internal</span> <span style="color:#525d6d;">(Public Key belum dipasang di license.js)</span>';
-        } else if (lic.valid) {
-          cardStatus.innerHTML = '<span style="color:#15803d; font-weight:600;">✓ Aktif: ' + esc(lic.client) + '</span> · ' + esc(lic.reason) +
-            (lic.maxCams > 0 ? ' · Maks. <strong>' + lic.maxCams + '</strong> kamera fisik' : ' · Unlimited kamera');
-        } else {
-          cardStatus.innerHTML = '<span style="color:#b91c1c; font-weight:600;">✕ ' + esc(lic.reason || 'Belum aktif') + '</span>';
+        async function openLicenseModal() {
+          document.getElementById('licenseModal').classList.add('open');
+          document.getElementById('licMsg').className = 'msg';
+          try {
+            const r = await fetch('/api/license');
+            const d = await r.json();
+            if (d.ok && d.license) {
+              renderLicensePill(d.license);
+              const lic = d.license;
+              document.getElementById('licMachineId').value = lic.machineId || '';
+              const statusEl = document.getElementById('licStatusText');
+              if (!lic.enforced) {
+                statusEl.innerHTML = '<span style="color:#b45309; font-weight:600;">Mode Internal (Public Key belum dipasang di license.js)</span>';
+              } else if (lic.valid) {
+                statusEl.innerHTML = '<span style="color:#15803d; font-weight:600;">✓ ' + esc(lic.client) + ' — ' + esc(lic.reason) +
+                  (lic.maxCams > 0 ? ' (Maks. ' + lic.maxCams + ' kamera fisik)' : ' (Unlimited kamera)') + '</span>';
+              } else {
+                statusEl.innerHTML = '<span style="color:#b91c1c; font-weight:600;">✕ ' + esc(lic.reason || 'Belum aktif') + '</span>';
+              }
+            }
+          } catch (err) {
+            showMsg('licMsg', false, 'Gagal memuat status lisensi: ' + err.message);
+          }
         }
-      }
-    }
 
-    async function openLicenseModal() {
-      document.getElementById('licenseModal').classList.add('open');
-      document.getElementById('licMsg').className = 'msg';
-      try {
-        const r = await fetch('/api/license');
-        const d = await r.json();
-        if (d.ok && d.license) {
-          renderLicensePill(d.license);
-          const lic = d.license;
-          document.getElementById('licMachineId').value = lic.machineId || '';
-          const statusEl = document.getElementById('licStatusText');
-          if (!lic.enforced) {
-            statusEl.innerHTML = '<span style="color:#b45309; font-weight:600;">Mode Internal (Public Key belum dipasang di license.js)</span>';
-          } else if (lic.valid) {
-            statusEl.innerHTML = '<span style="color:#15803d; font-weight:600;">✓ ' + esc(lic.client) + ' — ' + esc(lic.reason) +
-              (lic.maxCams > 0 ? ' (Maks. ' + lic.maxCams + ' kamera fisik)' : ' (Unlimited kamera)') + '</span>';
+        function closeLicenseModal() {
+          document.getElementById('licenseModal').classList.remove('open');
+        }
+
+        function copyMachineId() {
+          const inp = document.getElementById('licMachineId');
+          if (!inp || !inp.value) return;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(inp.value).then(() => showMsg('licMsg', true, 'Machine ID disalin: ' + inp.value));
           } else {
-            statusEl.innerHTML = '<span style="color:#b91c1c; font-weight:600;">✕ ' + esc(lic.reason || 'Belum aktif') + '</span>';
+            inp.select();
+            document.execCommand('copy');
+            showMsg('licMsg', true, 'Machine ID disalin: ' + inp.value);
           }
         }
-      } catch (err) {
-        showMsg('licMsg', false, 'Gagal memuat status lisensi: ' + err.message);
-      }
-    }
 
-    function closeLicenseModal() {
-      document.getElementById('licenseModal').classList.remove('open');
-    }
-
-    function copyMachineId() {
-      const inp = document.getElementById('licMachineId');
-      if (!inp || !inp.value) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(inp.value).then(() => showMsg('licMsg', true, 'Machine ID disalin: ' + inp.value));
-      } else {
-        inp.select();
-        document.execCommand('copy');
-        showMsg('licMsg', true, 'Machine ID disalin: ' + inp.value);
-      }
-    }
-
-    async function activateLicense() {
-      const token = (document.getElementById('licTokenInput').value || '').trim();
-      if (!token) return showMsg('licMsg', false, 'Tempel kode aktivasi (PT1....) terlebih dahulu.');
-      try {
-        const r = await fetch('/api/license/activate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token })
-        });
-        const d = await r.json();
-        if (!d.ok) {
-          showMsg('licMsg', false, d.error || 'Aktivasi gagal.');
-          return;
+        async function activateLicense() {
+          const token = (document.getElementById('licTokenInput').value || '').trim();
+          if (!token) return showMsg('licMsg', false, 'Tempel kode aktivasi (PT1....) terlebih dahulu.');
+          try {
+            const r = await fetch('/api/license/activate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token })
+            });
+            const d = await r.json();
+            if (!d.ok) {
+              showMsg('licMsg', false, d.error || 'Aktivasi gagal.');
+              return;
+            }
+            document.getElementById('licTokenInput').value = '';
+            showMsg('licMsg', true, d.message);
+            if (d.license) renderLicensePill(d.license);
+            openLicenseModal();
+          } catch (err) {
+            showMsg('licMsg', false, 'Gagal menghubungi server: ' + err.message);
+          }
         }
-        document.getElementById('licTokenInput').value = '';
-        showMsg('licMsg', true, d.message);
-        if (d.license) renderLicensePill(d.license);
-        openLicenseModal();
-      } catch (err) {
-        showMsg('licMsg', false, 'Gagal menghubungi server: ' + err.message);
-      }
-    }
 
-    async function deactivateLicense() {
-      if (!confirm('Hapus lisensi dari perangkat ini? PackTrack akan kembali ke Mode Demo (maks. 1 kamera & 20 scan/hari).')) return;
-      try {
-        const r = await fetch('/api/license/deactivate', { method: 'POST' });
-        const d = await r.json();
-        if (!d.ok) return showMsg('licMsg', false, d.error || 'Gagal menghapus lisensi.');
-        showMsg('licMsg', true, d.message);
-        if (d.license) renderLicensePill(d.license);
-        openLicenseModal();
-      } catch (err) {
-        showMsg('licMsg', false, 'Gagal menghubungi server: ' + err.message);
-      }
-    }
+        async function deactivateLicense() {
+          if (!confirm('Hapus lisensi dari perangkat ini? PackTrack akan kembali ke Mode Demo (maks. 1 kamera & 20 scan/hari).')) return;
+          try {
+            const r = await fetch('/api/license/deactivate', { method: 'POST' });
+            const d = await r.json();
+            if (!d.ok) return showMsg('licMsg', false, d.error || 'Gagal menghapus lisensi.');
+            showMsg('licMsg', true, d.message);
+            if (d.license) renderLicensePill(d.license);
+            openLicenseModal();
+          } catch (err) {
+            showMsg('licMsg', false, 'Gagal menghubungi server: ' + err.message);
+          }
+        }
   </script>
 
   <!-- Modal Cek Framing Snapshot Kamera -->
@@ -2665,11 +2746,16 @@
           </label>
           <button id="btnFramingRefresh" class="pri" onclick="refreshFramingSnapshot()">↻ Ambil Ulang Foto</button>
         </div>
-        <div style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
-          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...</div>
+        <div
+          style="position:relative; width:100%; background:#0f172a; border-radius:6px; overflow:hidden; min-height:240px; display:flex; align-items:center; justify-content:center;">
+          <div id="framingPlaceholder" style="color:#94a3b8; font-size:13px; padding:24px;">Memuat snapshot kamera...
+          </div>
           <img id="framingImg" alt="Snapshot Kamera" style="width:100%; display:none;">
-          <div id="framingOverlay" style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
-            <span style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
+          <div id="framingOverlay"
+            style="position:absolute; inset:7.5%; border:3px dashed #facc15; box-shadow:0 0 0 9999px rgba(0,0,0,0.22); pointer-events:none; display:none; align-items:flex-end; justify-content:center; padding:8px;">
+            <span
+              style="background:rgba(0,0,0,0.75); color:#fde047; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px;">AREA
+              AMAN PAKET (85%) — Tempel lakban meja di dalam kotak kuning ini</span>
           </div>
         </div>
         <div id="framingMsg" class="msg" style="margin-top:0;"></div>
@@ -2841,7 +2927,8 @@
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>IP Kamera / NVR</label>
-            <input id="ccIp" type="text" placeholder="192.168.1.2" style="font-family:Consolas,monospace;" oninput="updateCamConnPreview()">
+            <input id="ccIp" type="text" placeholder="192.168.1.2" style="font-family:Consolas,monospace;"
+              oninput="updateCamConnPreview()">
           </div>
         </div>
 
@@ -2865,15 +2952,18 @@
         </div>
 
         <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
-          <input id="ccCustomToggle" type="checkbox" style="width:auto;" onchange="toggleCamConnCustom()"> Edit URL RTSP Manual
+          <input id="ccCustomToggle" type="checkbox" style="width:auto;" onchange="toggleCamConnCustom()"> Edit URL RTSP
+          Manual
         </label>
 
         <div id="ccCustomWrap" class="field" style="margin-bottom:0; display:none;">
           <label>URL RTSP Main Stream</label>
-          <input id="ccCustomUrl" type="text" placeholder="rtsp://user:pass@192.168.1.2:554/..." style="font-family:Consolas,monospace; font-size:11.5px;" oninput="updateCamConnPreview()">
+          <input id="ccCustomUrl" type="text" placeholder="rtsp://user:pass@192.168.1.2:554/..."
+            style="font-family:Consolas,monospace; font-size:11.5px;" oninput="updateCamConnPreview()">
         </div>
 
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 10px; font-size:11.5px;">
+        <div
+          style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 10px; font-size:11.5px;">
           <div style="color:#6b7280; margin-bottom:2px;">Preview URL RTSP:</div>
           <div id="ccPreview" style="font-family:Consolas,monospace; word-break:break-all; color:#111827;">-</div>
         </div>
@@ -2925,22 +3015,28 @@
       <div class="cb" style="display:flex; flex-direction:column; gap:10px;">
         <div class="field" style="margin-bottom:0;">
           <label>Status Lisensi Saat Ini</label>
-          <div id="licStatusText" style="padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12.5px;">--</div>
+          <div id="licStatusText"
+            style="padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12.5px;">
+            --</div>
         </div>
         <div class="field" style="margin-bottom:0;">
           <label>Machine ID Perangkat Ini (kirim ke pembuat untuk aktivasi)</label>
           <div style="display:flex; gap:6px;">
-            <input id="licMachineId" type="text" readonly style="font-family:Consolas,monospace; font-weight:700; background:#f3f4f6;">
+            <input id="licMachineId" type="text" readonly
+              style="font-family:Consolas,monospace; font-weight:700; background:#f3f4f6;">
             <button onclick="copyMachineId()">Salin</button>
           </div>
         </div>
         <div class="field" style="margin-bottom:0;">
           <label>Tempel Kode Aktivasi (format: PT1....)</label>
-          <textarea id="licTokenInput" rows="3" placeholder="PT1.eyJ2IjoxLC..." style="width:100%; font-family:Consolas,monospace; font-size:11.5px; padding:7px; border:1px solid #d0d5dd; border-radius:5px;"></textarea>
+          <textarea id="licTokenInput" rows="3" placeholder="PT1.eyJ2IjoxLC..."
+            style="width:100%; font-family:Consolas,monospace; font-size:11.5px; padding:7px; border:1px solid #d0d5dd; border-radius:5px;"></textarea>
         </div>
         <div id="licMsg" class="msg" style="margin-top:0;"></div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-top:1px solid #e5e7eb; padding-top:8px;">
-          <button id="btnDeactivateLic" class="del" style="display:none;" onclick="deactivateLicense()">Hapus Lisensi</button>
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button id="btnDeactivateLic" class="del" style="display:none;" onclick="deactivateLicense()">Hapus
+            Lisensi</button>
           <div style="display:flex; gap:8px; margin-left:auto;">
             <button onclick="closeLicenseModal()">Tutup</button>
             <button class="pri" onclick="activateLicense()">Aktifkan Lisensi</button>

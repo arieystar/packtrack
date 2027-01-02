@@ -1140,7 +1140,16 @@
         activeItem.stack_trace ? `Stack:\n${activeItem.stack_trace}` : ''
       ].filter(Boolean).join('\n');
       try {
-        await navigator.clipboard.writeText(report);
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(report);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = report;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
         showToast('Detail log disalin ke clipboard.');
       } catch {
         showToast('Gagal menyalin otomatis. Silakan salin manual.');
@@ -1149,47 +1158,65 @@
 
     document.getElementById('resolveAllBtn').addEventListener('click', async () => {
       if (!confirm('Tandai semua log berstatus Open sebagai Selesai (Resolved)?')) return;
-      const res = await fetch('/api/logs/resolve-bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resolution_note: 'Ditandai selesai massal dari halaman Log' })
-      });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        showToast(`${data.changed} log ditandai selesai.`);
-        loadLogs();
+      try {
+        const res = await fetch('/api/logs/resolve-bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resolution_note: 'Ditandai selesai massal dari halaman Log' })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          showToast(`${data.changed} log ditandai selesai.`);
+          loadLogs();
+        } else {
+          showToast('Error: ' + (data.error || 'Gagal menandai log selesai.'));
+        }
+      } catch (err) {
+        showToast('Gagal menghubungi server: ' + err.message);
       }
     });
 
     document.getElementById('clearResolvedBtn').addEventListener('click', async () => {
       if (!confirm('Hapus semua log yang sudah berstatus Resolved / Ignored? Log Open tetap dipertahankan.')) return;
-      const res = await fetch('/api/logs/clear?only_resolved=true', { method: 'DELETE' });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        showToast(`${data.deleted} log selesai berhasil dihapus.`);
-        currentOffset = 0;
-        loadLogs();
+      try {
+        const res = await fetch('/api/logs/clear?only_resolved=true', { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          showToast(`${data.deleted} log selesai berhasil dihapus.`);
+          currentOffset = 0;
+          loadLogs();
+        } else {
+          showToast('Error: ' + (data.error || 'Gagal menghapus log.'));
+        }
+      } catch (err) {
+        showToast('Gagal menghubungi server: ' + err.message);
       }
     });
 
     async function exportLogs(format) {
       const params = buildFilterParams();
+      params.delete('offset');
+      params.set('limit', '5000');
       params.set('format', format);
-      const res = await fetch('/api/logs/export?' + params.toString());
-      if (!res.ok) {
-        showToast('Gagal export log.');
-        return;
+      try {
+        const res = await fetch('/api/logs/export?' + params.toString());
+        if (!res.ok) {
+          showToast('Gagal export log.');
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `packtrack-logs.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(`Export ${format.toUpperCase()} selesai.`);
+      } catch (err) {
+        showToast('Gagal export log: ' + err.message);
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `packtrack-logs.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast(`Export ${format.toUpperCase()} selesai.`);
     }
 
     document.getElementById('exportJsonBtn').addEventListener('click', () => exportLogs('json'));

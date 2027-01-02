@@ -78,6 +78,7 @@
     const hintText = document.getElementById('hintText');
     const UI_VERSION = 'v10.1.0';
     let okCount = 0;
+    let activeCamerasList = [];
     window._camInitDone = false;
 
     function loadPrefs() {
@@ -145,14 +146,17 @@
         srvStatus.textContent = 'Server Online';
         srvStatus.className = 'status on';
         const active = d.cameras.filter(c => c.enabled);
+        activeCamerasList = active;
         const cur = window._camInitDone ? camMode.value : (window._savedCam || camMode.value || 'AUTO');
         window._camInitDone = true;
         camMode.innerHTML = '<option value="AUTO">Otomatis Prefix Scanner (C01|)</option>' +
           active.map(c => '<option value="' + esc(c.id) + '">Manual: ' + esc(c.id) + ' (' + esc(formatLokasi(c.meja, c.zona)) + ')' + (c.record_from ? ' [via ' + esc(c.record_from) + ']' : '') + '</option>').join('');
         if ([...camMode.options].some(o => o.value === cur)) camMode.value = cur;
-        document.getElementById('prefixChips').innerHTML = active.map(c =>
-          '<span class="chip">' + esc(c.prefix) + ' = ' + esc(c.id) + ' (' + esc(formatLokasi(c.meja, c.zona)) + ')' + (c.record_from ? ' [via ' + esc(c.record_from) + ']' : '') + '</span>'
-        ).join('');
+        document.getElementById('prefixChips').innerHTML = active
+          .filter(c => String(c.prefix || '').trim())
+          .map(c =>
+            '<span class="chip">' + esc(c.prefix) + ' = ' + esc(c.id) + ' (' + esc(formatLokasi(c.meja, c.zona)) + ')' + (c.record_from ? ' [via ' + esc(c.record_from) + ']' : '') + '</span>'
+          ).join('');
         savePrefs();
       } catch {
         srvStatus.textContent = 'Offline!';
@@ -168,9 +172,17 @@
 
       const repackChk = document.getElementById('repackChk');
       const isRepack = Boolean(repackChk && repackChk.checked);
-      const payload = camMode.value === 'AUTO'
-        ? { raw, scan_mode: mode.value, repack: isRepack }
-        : { resi: raw, cam_id: camMode.value, scan_mode: mode.value, repack: isRepack };
+      let payload;
+      if (camMode.value === 'AUTO') {
+        payload = { raw, scan_mode: mode.value, repack: isRepack };
+      } else {
+        let cleanResi = raw;
+        const selectedCam = activeCamerasList.find(c => c.id === camMode.value);
+        if (selectedCam && selectedCam.prefix && cleanResi.toUpperCase().startsWith(String(selectedCam.prefix).toUpperCase())) {
+          cleanResi = cleanResi.slice(String(selectedCam.prefix).length).trim();
+        }
+        payload = { resi: cleanResi, cam_id: camMode.value, scan_mode: mode.value, repack: isRepack };
+      }
 
       try {
         const r = await fetch('/api/scan', {

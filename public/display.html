@@ -989,7 +989,7 @@
         }
       } else if (ev.type === 'duplicate') {
         const ex = ev.existing || {};
-        rt.dupInfo = { resi: ev.resi, prevMeja: ex.meja || '', prevZona: ex.zona || '', prevCam: ex.cam_id || '-', prevTime: ex.time || '' };
+        rt.dupInfo = { resi: ev.resi, prevMeja: ex.meja || '', prevZona: ex.zona || '', prevCam: ex.cam_id || '-', prevTime: ex.time || '', until: Date.now() + 20000 };
         if (isVisible) {
           const curLok = formatLokasi(ev.meja, ev.zona);
           const prevLok = formatLokasi(ex.meja, ex.zona);
@@ -1036,6 +1036,7 @@
       } catch { }
     }
 
+    let sseDisconnected = false;
     function connectSse() {
       const pill = document.getElementById('ssePill');
       if (sse) { try { sse.close(); } catch { } }
@@ -1043,11 +1044,16 @@
       sse.onopen = () => {
         pill.className = 'pill live';
         pill.textContent = 'LIVE ●';
+        if (sseDisconnected) {
+          sseDisconnected = false;
+          fetchDisplayState();
+        }
       };
       sse.onmessage = (e) => {
         try { handleRealtimeEvent(JSON.parse(e.data)); } catch { }
       };
       sse.onerror = () => {
+        sseDisconnected = true;
         pill.className = 'pill dead';
         pill.textContent = 'RECONNECT...';
       };
@@ -1059,6 +1065,10 @@
       let needRender = false;
       for (const k of Object.keys(cardRuntime)) {
         const rt = cardRuntime[k];
+        if (rt.dupInfo && rt.dupInfo.until && rt.dupInfo.until <= now) {
+          rt.dupInfo = null;
+          needRender = true;
+        }
         if (rt.armedUntil && rt.armedUntil > 0) {
           if (rt.armedUntil <= now) {
             rt.armedUntil = 0;
