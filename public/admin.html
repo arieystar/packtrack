@@ -1625,105 +1625,51 @@
       if (!activeRow) return;
       const targetRow = activeRow;
       const targetId = targetRow.id;
-      const r = await fetch('/api/scans/' + targetId, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: document.getElementById('caseStatus').value,
-          note: document.getElementById('caseNote').value
-        })
-      });
-      const d = await r.json();
-      if (d.ok) {
-        const sm = document.getElementById('saveMsg');
-        try {
-          const r = await fetch('/api/scans/' + targetId, {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              status: document.getElementById('caseStatus').value,
-              note: document.getElementById('caseNote').value
-            })
-          });
-          const d = await r.json();
-          if (!d.ok) {
-            if (sm) { sm.style.color = '#b91c1c'; sm.textContent = d.error || 'Gagal menyimpan status.'; }
-            return;
-          }
-          targetRow.status = d.status; targetRow.note = d.note;
-          const row = scansData.find(x => x.id === targetId);
-          if (row) { row.status = d.status; row.note = d.note; }
-          renderRows();
-          if (activeRow && activeRow.id === targetId) {
-            const sm = document.getElementById('saveMsg');
-            if (sm) { sm.textContent = 'Tersimpan!'; setTimeout(() => { sm.textContent = ''; }, 2000); }
-            const sm2 = document.getElementById('saveMsg');
-            if (sm2) { sm2.style.color = '#15803d'; sm2.textContent = 'Tersimpan!'; setTimeout(() => { if (sm2.textContent === 'Tersimpan!') sm2.textContent = ''; }, 2000); }
-          }
-        } catch (err) {
-          if (sm) { sm.style.color = '#b91c1c'; sm.textContent = 'Gagal terhubung: ' + err.message; }
-          const sm = document.getElementById('saveMsg');
-          try {
-            const r = await fetch('/api/scans/' + targetId, {
-              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                status: document.getElementById('caseStatus').value,
-                note: document.getElementById('caseNote').value
-              })
-            });
-            const d = await r.json();
-            if (!d.ok) {
-              if (sm) { sm.style.color = '#b91c1c'; sm.textContent = d.error || 'Gagal menyimpan status.'; }
-              return;
-            }
-            targetRow.status = d.status; targetRow.note = d.note;
-            const row = scansData.find(x => x.id === targetId);
-            if (row) { row.status = d.status; row.note = d.note; }
-            renderRows();
-            if (activeRow && activeRow.id === targetId) {
-              const sm2 = document.getElementById('saveMsg');
-              if (sm2) { sm2.style.color = '#15803d'; sm2.textContent = 'Tersimpan!'; setTimeout(() => { if (sm2.textContent === 'Tersimpan!') sm2.textContent = ''; }, 2000); }
-            }
-          } catch (err) {
-            if (sm) { sm.style.color = '#b91c1c'; sm.textContent = 'Gagal terhubung: ' + err.message; }
-          }
-          async function deleteScan() {
-            if (!activeRow) return;
-            if (!confirm('Hapus data resi "' + activeRow.resi + '" beserta file MP4 exportnya?')) return;
-          }
-          async function deleteScan() {
-            if (!activeRow) return;
-            if (!confirm('Hapus data resi "' + activeRow.resi + '" beserta file MP4 exportnya?')) return;
-            try {
-              const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
-              const d = await r.json();
-              if (d.ok) {
-                try {
-                  const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
-                  const d = await r.json();
-                  if (!d.ok) {
-                    const expMsg = document.getElementById('expMsg');
-                    if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = d.error || 'Gagal menghapus data.'; }
-                    return;
-                  }
-                  activeRow = null;
-                  document.getElementById('detailBox').innerHTML = '<em>Data berhasil dihapus.</em>';
-                  loadStatus(); loadScans();
-                } catch (err) {
-                  const expMsg = document.getElementById('expMsg');
-                  if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = 'Gagal terhubung ke server: ' + err.message; }
-                }
-                if (!d.ok) {
-                  const expMsg = document.getElementById('expMsg');
-                  if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = d.error || 'Gagal menghapus data.'; }
-                  return;
-                }
-                activeRow = null;
-                document.getElementById('detailBox').innerHTML = '<em>Data berhasil dihapus.</em>';
-                loadStatus(); loadScans();
-              } catch (err) {
-                const expMsg = document.getElementById('expMsg');
-                if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = 'Gagal terhubung ke server: ' + err.message; }
-              }
-            }
+      const sm = document.getElementById('saveMsg');
+      try {
+        const r = await fetch('/api/scans/' + targetId, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: document.getElementById('caseStatus').value,
+            note: document.getElementById('caseNote').value
+          })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          if (sm) { sm.style.color = '#b91c1c'; sm.textContent = d.error || 'Gagal menyimpan status.'; }
+          return;
+        }
+        targetRow.status = d.status; targetRow.note = d.note;
+        const row = scansData.find(x => x.id === targetId);
+        if (row) { row.status = d.status; row.note = d.note; }
+        renderRows();
+        if (activeRow && activeRow.id === targetId) {
+          const sm2 = document.getElementById('saveMsg');
+          if (sm2) { sm2.style.color = '#15803d'; sm2.textContent = 'Tersimpan!'; setTimeout(() => { if (sm2.textContent === 'Tersimpan!') sm2.textContent = ''; }, 2000); }
+        }
+      } catch (err) {
+        if (sm) { sm.style.color = '#b91c1c'; sm.textContent = 'Gagal terhubung: ' + err.message; }
+      }
+    }
+    async function deleteScan() {
+      if (!activeRow) return;
+      if (!confirm('Hapus data resi "' + activeRow.resi + '" beserta file MP4 exportnya?')) return;
+      try {
+        const r = await fetch('/api/scans/' + activeRow.id, { method: 'DELETE' });
+        const d = await r.json();
+        if (!d.ok) {
+          const expMsg = document.getElementById('expMsg');
+          if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = d.error || 'Gagal menghapus data.'; }
+          return;
+        }
+        activeRow = null;
+        document.getElementById('detailBox').innerHTML = '<em>Data berhasil dihapus.</em>';
+        loadStatus(); loadScans();
+      } catch (err) {
+        const expMsg = document.getElementById('expMsg');
+        if (expMsg) { expMsg.style.color = '#b91c1c'; expMsg.textContent = 'Gagal terhubung ke server: ' + err.message; }
+      }
+    }
 
         // ===== TAB 2 & 3: LIVE CONFIG (STORAGE & CAMERAS) =====
         async function loadConfig() {
