@@ -1785,16 +1785,35 @@
       }).join('');
     }
     function addCamRow(asShared = false) {
-      const n = cfgCameras.length + 1;
-      const num = String(n).padStart(2, '0');
+      const usedIds = new Set(cfgCameras.map(c => String(c.id || '').trim().toUpperCase()));
+      const usedPrefixes = new Set(cfgCameras.map(c => String(c.prefix || '').trim().toUpperCase()));
+      let counter = cfgCameras.length + 1;
+      let num = String(counter).padStart(2, '0');
+      let id = (asShared ? 'POS-' : 'CAM-') + num;
+      while (usedIds.has(id.toUpperCase())) {
+        counter++;
+        num = String(counter).padStart(2, '0');
+        id = (asShared ? 'POS-' : 'CAM-') + num;
+      }
+      let prefix = (asShared ? 'P' : 'C') + num + '|';
+      let pCount = counter;
+      while (usedPrefixes.has(prefix.toUpperCase())) {
+        pCount++;
+        prefix = (asShared ? 'P' : 'C') + String(pCount).padStart(2, '0') + '|';
+      }
+
       const firstParent = cfgCameras.find(p => p.enabled !== false && !String(p.record_from || '').trim());
       const rf = asShared && firstParent ? firstParent.id : '';
       cfgCameras.push({
-        id: 'CAM-' + num, meja: 'Meja 1', zona: asShared ? ('Pos ' + n) : 'Zona Baru',
-        ip: asShared ? '' : ('192.168.1.' + (100 + n)),
-        prefix: 'C' + num + '|', record_from: rf, enabled: true,
-        rtsp: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + n) + ':554/Streaming/Channels/101'),
-        rtsp_sub: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + n) + ':554/Streaming/Channels/102')
+        id,
+        meja: asShared && firstParent ? (firstParent.meja || 'Meja 1') : ('Meja ' + counter),
+        zona: asShared ? ('Pos ' + counter) : '',
+        ip: asShared ? '' : ('192.168.1.' + (100 + counter)),
+        prefix,
+        record_from: rf,
+        enabled: true,
+        rtsp: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + counter) + ':554/Streaming/Channels/101'),
+        rtsp_sub: asShared ? '' : ('rtsp://admin:PackTrack2026@192.168.1.' + (100 + counter) + ':554/Streaming/Channels/102')
       });
       cfgDirty = true;
       renderCamEditTable();
