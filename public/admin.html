@@ -926,7 +926,7 @@
   <div class="pane" id="pane-cams">
     <div class="card">
       <div class="ch">
-        <span>Edit Daftar Kamera / Pos &amp; Prefix Scanner (Tiap baris = 1 Pos · Bisa 1 Kamera untuk 2+ Pos)</span>
+        <span>Daftar Kamera &amp; Pos Kerja (1 Baris = 1 Titik Scan · Bisa 1 Kamera untuk 2+ Pos)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button onclick="openHidPairingModal()"
             title="Cetak stiker barcode pairing per meja & lihat scanner USB yang terhubung">🏷️ Barcode Pairing
@@ -937,7 +937,7 @@
           <button onclick="addCamRow(true)"
             title="Tambah pos/scanner baru yang menumpang video kamera induk (tanpa koneksi RTSP ganda)">+ Tambah Pos
             (Sharing)</button>
-          <button class="pri" onclick="saveCamerasConfig()">Simpan cameras.json</button>
+          <button class="pri" onclick="saveCamerasConfig()">Simpan Pengaturan Kamera</button>
         </div>
       </div>
       <div style="overflow-x:auto;">
@@ -945,13 +945,13 @@
           <thead>
             <tr>
               <th>Aktif</th>
-              <th>ID Pos</th>
+              <th>Status</th>
+              <th title="Dipakai sebagai nama folder rekaman video (jangan diubah setelah ada rekaman)">ID Pos</th>
               <th>Meja</th>
               <th>Zona / Nama Pos</th>
               <th>Sumber Video</th>
-              <th>IP</th>
-              <th>Prefix</th>
-              <th>URL RTSP Main Stream</th>
+              <th>Koneksi Kamera (IP / RTSP)</th>
+              <th title="Opsional: hanya untuk scanner mode keyboard prefix (tidak perlu untuk USB HID Pairing / Serial COM)">Prefix (Opsional)</th>
               <th>Framing</th>
               <th>Hapus</th>
             </tr>
@@ -1150,6 +1150,13 @@
         hddEl.title = d.hdd.path ? ('Folder rekaman: ' + d.hdd.path) : '';
         document.getElementById('scanTotal').textContent = 'Total Scan: ' + d.totalScans;
         document.getElementById('srvTime').textContent = d.serverTime || '';
+        window.lastCamHealthMap = {};
+        if (Array.isArray(d.cameras)) {
+          d.cameras.forEach(c => { window.lastCamHealthMap[c.id] = c; });
+        }
+        if (Array.isArray(cfgCameras) && cfgCameras.length && !cfgDirty && document.getElementById('pane-cams').classList.contains('active')) {
+          renderCamEditTable();
+        }
         document.getElementById('camHealth').innerHTML = d.cameras.map(c => {
           const st = c.health.status;
           const cls = c.mac_warning ? 'bad' : (st === 'RECORDING' ? 'rec' : (st === 'STANDBY' || st === 'PAUSED') ? 'std' : st === 'DISABLED' ? 'off' : 'bad');
@@ -1756,6 +1763,164 @@
       cfgDirty = true;
       renderCamEditTable();
     }
+
+    function formatCamRowStatus(c) {
+      const info = window.lastCamHealthMap && window.lastCamHealthMap[c.id];
+      if (!info) return '<span style="font-size:11px; color:#6b7280;">● Draft</span>';
+      const st = info.health ? info.health.status : 'UNKNOWN';
+      if (info.mac_warning) return '<span style="font-size:11px; color:#b91c1c; font-weight:600;" title="' + esc(info.mac_warning) + '">● MAC/IP!</span>';
+      if (st === 'RECORDING') return '<span style="font-size:11px; color:#15803d; font-weight:600;">● Rekam</span>';
+      if (st === 'STANDBY' || st === 'PAUSED') return '<span style="font-size:11px; color:#b45309; font-weight:600;">● ' + esc(st === 'PAUSED' ? 'Stop' : 'Standby') + '</span>';
+      if (st === 'DISABLED') return '<span style="font-size:11px; color:#6b7280;">● Nonaktif</span>';
+      return '<span style="font-size:11px; color:#b91c1c; font-weight:600;" title="' + esc((info.health && info.health.error) || '') + '">● ' + esc(st) + '</span>';
+    }
+
+    function extractHostFromRtsp(url) {
+      const m = String(url || '').match(/^rtsp:\/\/(?:[^@/?#]+@)?([^:/?#]+)/i);
+      return m ? m[1] : '';
+    }
+
+    function parseRtspParts(url, fallbackBrand, fallbackIp) {
+      const s = String(url || '').trim();
+      let user = 'admin', pass = '', host = String(fallbackIp || '').trim(), port = '554', path = '/Streaming/Channels/101';
+      const m = s.match(/^rtsp:\/\/(?:([^:/?#]+)(?::([^@/?#]*))?@)?([^:/?#]+)(?::(\d+))?(\/.*)?$/i);
+      if (m) {
+        if (m[1]) {
+          try { user = decodeURIComponent(m[1]); } catch { user = m[1]; }
+        }
+        if (m[2] !== undefined) {
+          try { pass = decodeURIComponent(m[2]); } catch { pass = m[2]; }
+        }
+        if (m[3]) host = m[3];
+        if (m[4]) port = m[4];
+        if (m[5]) path = m[5];
+      }
+      let brand = String(fallbackBrand || '').toLowerCase();
+      if (!brand || brand === 'onvif') {
+        if (/Streaming\/Channels/i.test(path)) brand = 'hikvision';
+        else if (/cam\/realmonitor/i.test(path)) brand = 'dahua';
+        else if (/media\/video/i.test(path)) brand = 'uniview';
+        else if (/stream1|stream2/i.test(path)) brand = 'tplink';
+        else brand = 'custom';
+      }
+      return { user, pass, host, port, path, brand };
+    }
+
+    function summarizeRtspInfo(c) {
+      const p = parseRtspParts(c.rtsp, c.brand, c.ip);
+      const brandLabel = p.brand ? (p.brand.charAt(0).toUpperCase() + p.brand.slice(1)) : 'RTSP';
+      return brandLabel + ' · ' + p.user + ' · ' + p.path;
+    }
+
+    let camConnIdx = -1;
+    function openCamConnModal(idx) {
+      const c = cfgCameras[idx];
+      if (!c) return;
+      camConnIdx = idx;
+      const p = parseRtspParts(c.rtsp, c.brand, c.ip);
+      document.getElementById('camConnTitle').textContent = 'Koneksi Kamera: ' + c.id + ' (' + (c.meja || '-') + ')';
+      document.getElementById('ccBrand').value = ['hikvision', 'dahua', 'uniview', 'tplink'].includes(p.brand) ? p.brand : 'custom';
+      document.getElementById('ccIp').value = c.ip || p.host || '';
+      document.getElementById('ccPort').value = p.port || '554';
+      document.getElementById('ccUser').value = p.user || 'admin';
+      document.getElementById('ccPass').value = p.pass === '********' ? '' : p.pass;
+      document.getElementById('ccPass').placeholder = p.pass === '********' ? '(Kosongkan jika tidak ubah password)' : 'Password kamera';
+      document.getElementById('ccChannel').value = (p.path.match(/Channels\/(\d+)/i)?.[1] || p.path.match(/channel=(\d+)/i)?.[1] || '1');
+      document.getElementById('ccCustomToggle').checked = (document.getElementById('ccBrand').value === 'custom');
+      document.getElementById('ccCustomUrl').value = c.rtsp || '';
+      toggleCamConnCustom();
+      updateCamConnPreview();
+      document.getElementById('camConnModal').classList.add('open');
+    }
+
+    function closeCamConnModal() {
+      document.getElementById('camConnModal').classList.remove('open');
+    }
+
+    function toggleCamConnCustom() {
+      const isCustom = document.getElementById('ccCustomToggle').checked || document.getElementById('ccBrand').value === 'custom';
+      document.getElementById('ccCustomWrap').style.display = isCustom ? 'block' : 'none';
+      document.getElementById('ccSimpleWrap').style.display = isCustom ? 'none' : 'grid';
+      updateCamConnPreview();
+    }
+
+    function buildRtspFromFields() {
+      const brand = document.getElementById('ccBrand').value;
+      const ip = document.getElementById('ccIp').value.trim();
+      const port = Number(document.getElementById('ccPort').value) || 554;
+      const user = document.getElementById('ccUser').value.trim();
+      const pass = document.getElementById('ccPass').value;
+      const ch = Math.max(1, Number(document.getElementById('ccChannel').value) || 1);
+      const oldUrl = (cfgCameras[camConnIdx] && cfgCameras[camConnIdx].rtsp) || '';
+      const oldPassMasked = oldUrl.includes(':********@');
+      const authPass = (!pass && oldPassMasked) ? '********' : encodeURIComponent(pass);
+      const auth = user ? (encodeURIComponent(user) + (authPass !== '' ? ':' + authPass : '') + '@') : '';
+      const host = ip + ':' + port;
+      if (brand === 'hikvision') {
+        const chCode = ch >= 100 ? ch : (ch * 100 + 1);
+        const subCode = ch >= 100 ? (ch + 1) : (ch * 100 + 2);
+        return {
+          brand, ip,
+          main: 'rtsp://' + auth + host + '/Streaming/Channels/' + chCode,
+          sub: 'rtsp://' + auth + host + '/Streaming/Channels/' + subCode
+        };
+      }
+      if (brand === 'dahua') {
+        return {
+          brand, ip,
+          main: 'rtsp://' + auth + host + '/cam/realmonitor?channel=' + ch + '&subtype=0',
+          sub: 'rtsp://' + auth + host + '/cam/realmonitor?channel=' + ch + '&subtype=1'
+        };
+      }
+      if (brand === 'uniview') {
+        return {
+          brand, ip,
+          main: 'rtsp://' + auth + host + '/media/video' + ch,
+          sub: 'rtsp://' + auth + host + '/media/video' + (ch + 1)
+        };
+      }
+      if (brand === 'tplink') {
+        return {
+          brand, ip,
+          main: 'rtsp://' + auth + host + '/stream1',
+          sub: 'rtsp://' + auth + host + '/stream2'
+        };
+      }
+      const raw = document.getElementById('ccCustomUrl').value.trim();
+      return { brand: 'onvif', ip: ip || extractHostFromRtsp(raw), main: raw, sub: raw };
+    }
+
+    function updateCamConnPreview() {
+      const res = buildRtspFromFields();
+      const masked = String(res.main || '').replace(/(rtsp:\/\/[^:/?#\s]+:)([^@/?#\s]+)(@)/gi, '$1********$3');
+      document.getElementById('ccPreview').textContent = masked || '-';
+    }
+
+    function applyCamConnModal() {
+      const c = cfgCameras[camConnIdx];
+      if (!c) return;
+      const isCustom = document.getElementById('ccCustomToggle').checked || document.getElementById('ccBrand').value === 'custom';
+      if (isCustom) {
+        const customUrl = document.getElementById('ccCustomUrl').value.trim();
+        if (!/^rtsp:\/\//i.test(customUrl)) {
+          return alert('URL RTSP harus diawali rtsp://');
+        }
+        c.rtsp = customUrl;
+        c.rtsp_sub = customUrl;
+        c.ip = document.getElementById('ccIp').value.trim() || extractHostFromRtsp(customUrl);
+      } else {
+        const res = buildRtspFromFields();
+        if (!res.ip) return alert('IP kamera wajib diisi.');
+        c.brand = res.brand;
+        c.ip = res.ip;
+        c.rtsp = res.main;
+        c.rtsp_sub = res.sub;
+      }
+      cfgDirty = true;
+      closeCamConnModal();
+      renderCamEditTable();
+      showMsg('camMsg', true, 'Koneksi ' + c.id + ' diperbarui di draft. Klik "Simpan Pengaturan Kamera" untuk menerapkan.');
+    }
     function renderCamEditTable() {
       document.getElementById('camEditBody').innerHTML = cfgCameras.map((c, i) => {
         const rf = String(c.record_from || '').trim();
@@ -1770,16 +1935,22 @@
 
         return '<tr>' +
           '<td><input type="checkbox" ' + (c.enabled !== false ? 'checked' : '') + ' onchange="cfgCameras[' + i + '].enabled=this.checked; cfgDirty=true;"></td>' +
-          '<td><input type="text" value="' + esc(c.id) + '" style="width:76px;" onchange="cfgCameras[' + i + '].id=this.value.trim(); cfgDirty=true; renderCamEditTable();"></td>' +
-          '<td><input type="text" value="' + esc(c.meja) + '" style="width:84px;" onchange="cfgCameras[' + i + '].meja=this.value; cfgDirty=true;"></td>' +
-          '<td><input type="text" value="' + esc(c.zona) + '" style="width:120px;" onchange="cfgCameras[' + i + '].zona=this.value; cfgDirty=true;"></td>' +
+          '<td>' + formatCamRowStatus(c) + '</td>' +
+          '<td><input type="text" value="' + esc(c.id) + '" style="width:76px; font-family:Consolas,monospace;" title="ID Pos (dipakai sebagai nama folder rekaman)" onchange="cfgCameras[' + i + '].id=this.value.trim(); cfgDirty=true; renderCamEditTable();"></td>' +
+          '<td><input type="text" value="' + esc(c.meja) + '" style="width:88px;" placeholder="Meja 1" onchange="cfgCameras[' + i + '].meja=this.value; cfgDirty=true;"></td>' +
+          '<td><input type="text" value="' + esc(c.zona) + '" style="width:110px;" placeholder="Opsional" onchange="cfgCameras[' + i + '].zona=this.value; cfgDirty=true;"></td>' +
           '<td><select style="min-width:155px;" onchange="onChangeRecordFrom(' + i + ', this.value)">' + optsHtml + '</select></td>' +
-          '<td><input type="text" value="' + esc(isShared ? '' : (c.ip || '')) + '" placeholder="' + (isShared ? ('via ' + esc(rf)) : '192.168.1.x') + '" ' + (isShared ? 'disabled ' : '') + 'style="width:108px; font-family:Consolas,monospace;' + (isShared ? ' background:#f3f4f6; color:#6b7280;' : '') + '" onchange="cfgCameras[' + i + '].ip=this.value; cfgDirty=true;"></td>' +
-          '<td><input type="text" value="' + esc(c.prefix) + '" style="width:60px; font-family:Consolas,monospace;" onchange="cfgCameras[' + i + '].prefix=this.value; cfgDirty=true;"></td>' +
           '<td>' + (isShared
-            ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman dari <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
-            : '<input type="text" value="' + esc(c.rtsp || '') + '" style="width:100%; min-width:250px; font-family:Consolas,monospace; font-size:11px;" onchange="cfgCameras[' + i + '].rtsp=this.value; cfgDirty=true;">') +
+            ? '<span style="font-size:11.5px; color:#0369a1; background:#e0f2fe; border:1px solid #7dd3fc; padding:3px 7px; border-radius:4px; display:inline-block;">Pakai rekaman <strong>' + esc(rf) + '</strong> (1× RTSP, hemat HDD)</span>'
+            : '<div style="display:flex; align-items:center; gap:6px; justify-content:space-between; min-width:210px;">' +
+                '<div style="font-size:11.5px; line-height:1.3;">' +
+                  '<div style="font-family:Consolas,monospace; font-weight:600; color:#111827;">' + esc(c.ip || extractHostFromRtsp(c.rtsp) || 'IP belum diisi') + '</div>' +
+                  '<div style="color:#6b7280; font-size:11px;">' + esc(summarizeRtspInfo(c)) + '</div>' +
+                '</div>' +
+                '<button onclick="openCamConnModal(' + i + ')" style="padding:3px 8px; font-size:11.5px; white-space:nowrap;">⚙ Atur</button>' +
+              '</div>') +
           '</td>' +
+          '<td><input type="text" value="' + esc(c.prefix) + '" placeholder="Opsional" style="width:68px; font-family:Consolas,monospace;" title="Kosongkan jika memakai USB HID Pairing atau Serial COM" onchange="cfgCameras[' + i + '].prefix=this.value; cfgDirty=true;"></td>' +
           '<td><button onclick="openFramingModal(' + i + ')" title="Ambil 1 foto live untuk cek posisi meja &amp; tempel lakban batas aman">📷 Cek</button></td>' +
           '<td><button class="del" onclick="removeCamRow(' + i + ')">X</button></td></tr>';
       }).join('');
@@ -2069,19 +2240,17 @@
     function addDiscoveredCamera(idx) {
       const cam = discoveredCamsList[idx];
       if (!cam) return;
-      const n = cfgCameras.length + 1;
-      const num = String(n).padStart(2, '0');
-      let id = 'CAM-' + num;
-      const usedIds = new Set(cfgCameras.map(c => c.id));
-      let counter = n;
-      while (usedIds.has(id)) {
+      const usedIds = new Set(cfgCameras.map(c => String(c.id || '').trim().toUpperCase()));
+      let counter = cfgCameras.length + 1;
+      let id = 'CAM-' + String(counter).padStart(2, '0');
+      while (usedIds.has(id.toUpperCase())) {
         counter++;
         id = 'CAM-' + String(counter).padStart(2, '0');
       }
       cfgCameras.push({
         id,
         meja: 'Meja ' + counter,
-        zona: cam.name ? cam.name.slice(0, 24) : 'Zona Baru',
+        zona: cam.name ? cam.name.slice(0, 24) : '',
         brand: cam.brand || 'onvif',
         ip: cam.ip,
         prefix: 'C' + String(counter).padStart(2, '0') + '|',
@@ -2093,7 +2262,11 @@
       cfgDirty = true;
       renderCamEditTable();
       renderDiscoveredCams();
-      showMsg('camMsg', true, 'Kamera ' + cam.ip + ' ditambahkan sebagai ' + id + '. Lengkapi Meja/RTSP lalu klik "Simpan cameras.json".');
+      const newIdx = cfgCameras.length - 1;
+      showMsg('camMsg', true, 'Kamera ' + cam.ip + ' ditambahkan sebagai ' + id + '. Lengkapi password jika belum diisi lalu klik "Simpan Pengaturan Kamera".');
+      if (!cam.rtspVerified) {
+        openCamConnModal(newIdx);
+      }
     }
 
     // ===== CODE 128B BARCODE SVG GENERATOR & HID PAIRING MODAL =====
@@ -2266,7 +2439,7 @@
 
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal', 'licenseModal'].forEach(id => {
+      ['framingModal', 'hidPairingModal', 'camScanModal', 'folderPickerModal', 'licenseModal', 'camConnModal'].forEach(id => {
         const el = document.getElementById(id);
         if (el && el.classList.contains('open')) el.classList.remove('open');
       });
@@ -2642,6 +2815,72 @@
 
         <div style="display:flex; justify-content:flex-end; border-top:1px solid #e5e7eb; padding-top:8px;">
           <button onclick="closeCamScanModal()">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Pengaturan Koneksi Kamera (RTSP) -->
+  <div id="camConnModal" class="modal-bg" onclick="if(event.target===this) closeCamConnModal()">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="ch">
+        <span id="camConnTitle">Koneksi Kamera</span>
+        <button onclick="closeCamConnModal()" style="padding:2px 8px;">✕</button>
+      </div>
+      <div class="cb" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="grid2" style="gap:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Brand Kamera / NVR</label>
+            <select id="ccBrand" onchange="toggleCamConnCustom()">
+              <option value="hikvision">Hikvision / Hilook</option>
+              <option value="dahua">Dahua / Imou</option>
+              <option value="uniview">Uniview</option>
+              <option value="tplink">TP-Link Tapo / VIGI</option>
+              <option value="custom">Custom URL RTSP</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>IP Kamera / NVR</label>
+            <input id="ccIp" type="text" placeholder="192.168.1.2" style="font-family:Consolas,monospace;" oninput="updateCamConnPreview()">
+          </div>
+        </div>
+
+        <div id="ccSimpleWrap" class="grid2" style="gap:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Username RTSP</label>
+            <input id="ccUser" type="text" value="admin" oninput="updateCamConnPreview()">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Password RTSP</label>
+            <input id="ccPass" type="password" placeholder="Password kamera" oninput="updateCamConnPreview()">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Port RTSP</label>
+            <input id="ccPort" type="number" value="554" oninput="updateCamConnPreview()">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Channel (1 = Kamera tunggal)</label>
+            <input id="ccChannel" type="number" min="1" value="1" oninput="updateCamConnPreview()">
+          </div>
+        </div>
+
+        <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+          <input id="ccCustomToggle" type="checkbox" style="width:auto;" onchange="toggleCamConnCustom()"> Edit URL RTSP Manual
+        </label>
+
+        <div id="ccCustomWrap" class="field" style="margin-bottom:0; display:none;">
+          <label>URL RTSP Main Stream</label>
+          <input id="ccCustomUrl" type="text" placeholder="rtsp://user:pass@192.168.1.2:554/..." style="font-family:Consolas,monospace; font-size:11.5px;" oninput="updateCamConnPreview()">
+        </div>
+
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 10px; font-size:11.5px;">
+          <div style="color:#6b7280; margin-bottom:2px;">Preview URL RTSP:</div>
+          <div id="ccPreview" style="font-family:Consolas,monospace; word-break:break-all; color:#111827;">-</div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <button onclick="closeCamConnModal()">Batal</button>
+          <button class="pri" onclick="applyCamConnModal()">Terapkan ke Baris</button>
         </div>
       </div>
     </div>
